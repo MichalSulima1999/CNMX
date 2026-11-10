@@ -193,6 +193,7 @@ static OwnerCache g_ocache[128];
 static uint32_t   g_ocacheN = 0;
 static bool       g_b644Dumped = false;
 static bool       g_good66Dumped = false;
+static int        g_landscapeDiagCalls = 0;   // limit logow diag_good_landscape po init tabeli
 static uint32_t   g_tablePatchMask = 0;   // bit i = wpis g_modGoods[i] juz wpisany do 0x512750
 static int        g_carryLookupCalls = 0;
 static int        g_actionLoopCalls = 0;
@@ -802,6 +803,95 @@ static int32_t __fastcall hook_gate_431ced(void* self, void* edx, int32_t slot)
     return r;
 }
 
+// ============================================================================
+// Diagnostyka stosow wegla (HANDOFF-2026-11-08-ANALIZA-STOSOW-WEGLA)
+//
+// Rekord dobra: baza [0x511420], stride 0xD0. Parser FUN_0041592E wypelnia:
+//   +0x20 landscapetype       +0x24 indeks wpisu rejestru typow krajobrazu
+//   +0x30 isInputGood         +0x34 landscapeToHarvest
+//   +0x38 landscapeToPickup   +0x3C landscapeToStore
+// Pole +0x24 = FUN_0047FEF0(landscapetype, 1). Gdy typ nie jest jeszcze
+// zarejestrowany, funkcja zwraca -1, a parser NIE sprawdza wyniku. Konsumenci
+// licza wtedy array + (-1)*0x8C, czyli czytaja smieci jako typ krajobrazu.
+// Dlatego logujemy +0x24 i replikujemy lookup (rejestr: count @0x568C20,
+// wsk. tablicy @0x568C24, stride wpisu 0x8C, dopasowanie po +0x38).
+// ============================================================================
+
+static const uintptr_t VA_GOOD_RECORDS    = 0x511420;
+static const size_t    STRIDE_GOOD_RECORD = 0xD0;
+static const uintptr_t VA_LT_REG_COUNT    = 0x568C20;
+static const uintptr_t VA_LT_REG_ARRAY    = 0x568C24;
+static const size_t    STRIDE_LT_ENTRY    = 0x8C;
+static const uint32_t  OFF_LT_ENTRY_TYPE  = 0x38;
+
+static const uint32_t OFF_GOOD_LANDSCAPETYPE = 0x20;
+static const uint32_t OFF_GOOD_LT_ENTRY      = 0x24;
+static const uint32_t OFF_GOOD_IS_INPUT      = 0x30;
+static const uint32_t OFF_GOOD_HARVEST       = 0x34;
+static const uint32_t OFF_GOOD_PICKUP        = 0x38;
+static const uint32_t OFF_GOOD_STORE         = 0x3C;
+
+static bool diag_readable(const void* p, size_t n)
+{
+    if (!p || n == 0) return false;
+    MEMORY_BASIC_INFORMATION mbi;
+    if (VirtualQuery(p, &mbi, sizeof(mbi)) == 0) return false;
+    if (mbi.State != MEM_COMMIT) return false;
+    if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+    uintptr_t lo = (uintptr_t)p;
+    uintptr_t hi = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+    return lo + n <= hi;
+}
+
+// Replikacja FUN_0047FEF0(type, 1): zwraca indeks wpisu rejestru, -1 gdy
+// typu nie ma, -2 gdy rejestr jest pusty lub nieczytelny.
+static int32_t diag_lt_lookup(uint32_t type, const char** baseName)
+{
+    if (baseName) *baseName = "brak";
+    uint32_t cnt = *(uint32_t*)VA_LT_REG_COUNT;
+    if (cnt == 0 || cnt > 0x1000) return -2;
+
+    // [0x568C24] to wskaznik na tablice wpisow; jesli nieczytelny, sprawdzamy
+    // wariant "tablica lezy pod samym adresem" (bezpiecznik diagnostyczny).
+    char* base = (char*)*(void**)VA_LT_REG_ARRAY;
+    const char* name = "[0x568C24]";
+    if (!diag_readable(base, (size_t)cnt * STRIDE_LT_ENTRY)) {
+        base = (char*)VA_LT_REG_ARRAY;
+        name = "@0x568C24";
+        if (!diag_readable(base, (size_t)cnt * STRIDE_LT_ENTRY)) return -2;
+    }
+    if (baseName) *baseName = name;
+    for (uint32_t i = 0; i < cnt; i++) {
+        if (*(uint32_t*)(base + (size_t)i * STRIDE_LT_ENTRY + OFF_LT_ENTRY_TYPE) == type)
+            return (int32_t)i;
+    }
+    return -1;
+}
+
+static void diag_good_landscape(const char* tag, uint32_t good)
+{
+    char** tblp = (char**)VA_GOOD_RECORDS;
+    if (!diag_readable(tblp, sizeof(char*)) || !*tblp ||
+        !diag_readable(*tblp + (size_t)good * STRIDE_GOOD_RECORD, STRIDE_GOOD_RECORD)) {
+        clog("[good%u] %s: rekord dobra niedostepny (baza 0x%X)\n",
+             good, tag, (unsigned)VA_GOOD_RECORDS);
+        return;
+    }
+    char* rec        = *tblp + (size_t)good * STRIDE_GOOD_RECORD;
+    uint32_t lt      = *(uint32_t*)(rec + OFF_GOOD_LANDSCAPETYPE);
+    int32_t  ltEntry = *(int32_t*)(rec + OFF_GOOD_LT_ENTRY);
+    uint32_t isInput = *(uint32_t*)(rec + OFF_GOOD_IS_INPUT);
+    uint32_t harv    = *(uint32_t*)(rec + OFF_GOOD_HARVEST);
+    uint32_t pick    = *(uint32_t*)(rec + OFF_GOOD_PICKUP);
+    uint32_t store   = *(uint32_t*)(rec + OFF_GOOD_STORE);
+    const char* baseName = "brak";
+    int32_t found = diag_lt_lookup(lt, &baseName);
+    clog("[good%u] %s: landscapetype=%u entry(+0x24)=%d lookup=%d(base=%s) "
+         "isInput=0x%02X harvest=%u pickup=%u store=%u\n",
+         good, tag, lt, ltEntry, found, baseName,
+         isInput & 0xFF, harv, pick, store);
+}
+
 // FUN_00431F37 - revmap[good] (oryginal bez boundsu - good 66 czyta +0x484!)
 //
 // BUG (znaleziony 22.10.2026): tablica revmap w rekordzie house_type ma tylko
@@ -851,17 +941,11 @@ static int32_t __fastcall hook_gate_431f37(void* self, void* edx, int32_t good)
         g_good66Dumped = true;
         const ModdedGood* p = g_modGoodN ? &g_modGoods[0] : nullptr;
         uint32_t sample = p ? p->good : GOOD_COAL;
-        char** ggt = (char**)0x511420;
         void** gga = (void**)0x568740;
-        uint32_t lt = 0xFFFFFFFF, fl = 0xFFFFFFFF;
-        if (ggt && *ggt) {
-            lt = *(uint32_t*)(*ggt + sample * 0xD0 + 0x20);
-            fl = *(uint32_t*)(*ggt + sample * 0xD0 + 0x30);
-        }
         intptr_t pal = -1;
         if (gga && *gga) pal = *(intptr_t*)((char*)*gga + sample * 4);
-        clog("[good%u] landscapetype=%u flags=0x%08X palette=%p (basePal=%p baseGood=%p)\n",
-             sample, lt, fl, (void*)pal, *gga, *ggt);
+        diag_good_landscape("bramka431F37", sample);
+        clog("[good%u] palette=%p (basePal=%p)\n", sample, (void*)pal, (void*)*gga);
     }
 
     // Patch tabeli renderu niesienia (0x512750, stride 0x184): dla kazdego dobra
@@ -1603,6 +1687,142 @@ static void __fastcall hook_draw_building(void* self, void* edx, void* a, void* 
 }
 
 // ============================================================================
+// DIAGNOSTYKA STOSOW NA MAPIE (2026-11-10) - TYLKO LOG, zero zmian zachowania
+//
+// Cel: ustalic, KTÓRA ścieżka i JAKIE dobro faktycznie ląduje na mapie jako
+// obiekt krajobrazu (np. "coal pile 01" = landscapetype 88, dobro 66).
+//
+//   0x461AC5(good, count, pos, levels, flag)  - cdecl, 5 arg., `ret`.
+//       Stawia do `count` obiektów wokół `pos`, potem w pierścieniach do
+//       `levels`; zwraca bool w al. 15 callerów.
+//   0x4618BE(good, pos*, flag)                - cdecl, 3 arg., `ret`.
+//       Stawia DOKŁADNIE 1 obiekt; zwraca bool w al. 4 callery.
+//
+// Uwaga: 0x461AC5 woła 0x4618BE wewnętrznie (RA 0x461AE6 i 0x461B74) - takie
+// wpisy pomijamy, żeby nie dublować logu (0x461AC5 loguje zbiorczo).
+// ============================================================================
+
+static const uintptr_t VA_DROP_AROUND = 0x461AC5;
+static const uintptr_t VA_DROP_ONE    = 0x4618BE;
+
+// pos = 4 bajty: x (int16, low word), y (int16, high word) - patrz 0x4238DC.
+typedef int (__cdecl *FnDropAround)(int32_t good, int32_t count, uint32_t pos,
+                                    int32_t levels, int32_t flag);
+typedef int (__cdecl *FnDropOne)(int32_t good, uint32_t posPtr, int32_t flag);
+
+static FnDropAround o_drop_around = nullptr;
+static FnDropOne    o_drop_one    = nullptr;
+
+static uint64_t g_nDropAround = 0, g_nDropOne = 0;
+static uint64_t g_nDropCoalAR = 0, g_nDropCoalOne = 0;
+
+// Pierwszy raz widziane pary (good, caller) - log pierwszych 5 wystąpień.
+struct DropSeen { int32_t good; uint32_t caller; uint32_t n; };
+static DropSeen g_dropSeen[256];
+static uint32_t g_dropSeenN = 0;
+
+// Adres powrotu -> etykieta (RA = adres `call` + 5).
+static const char* drop_caller_name(uint32_t ra)
+{
+    switch (ra) {
+    case 0x43B9F4: return "bldg-unload(43B922)";
+    case 0x468675: return "carrier(468537)";
+    case 0x469B05: return "unit-cargo(469306)";
+    case 0x44CFDB: return "build-place(44CB26)";
+    case 0x4311AA: return "f430FDA";
+    case 0x4315AA: case 0x431605: case 0x43165E: case 0x4316B2:
+                   return "f431394";
+    case 0x43296C: return "f4328xx";
+    case 0x43703A: return "f436DC9";
+    case 0x4387F0: case 0x438834: case 0x43886E:
+    case 0x43889C: case 0x4388D5: return "f438784";
+    case 0x43891B: return "f43890D";
+    case 0x461AE6: case 0x461B74: return "wnetrze-461AC5";
+    default: return "?";
+    }
+}
+
+// Rekord dobra: baza [0x511420] + good*0xD0; +0x20 landscapetype, +0x24 wpis
+// rejestru krajobrazu (-1 = typ nieznany -> obiekt NIE powstanie).
+static void good_lt_info(int32_t good, uint32_t* lt, uint32_t* entry)
+{
+    *lt = 0xFFFFFFFF; *entry = 0xFFFFFFFF;
+    // limit tabeli dobr w runtime (EtapC podnosi 66 -> 97, patrz patches.h)
+    if (good < 0 || good >= 0x61) return;
+    const uint32_t base = *(const uint32_t*)0x511420;
+    if (!base) return;
+    const uint32_t* rec = (const uint32_t*)(base + (uint32_t)good * 0xD0u);
+    *lt    = rec[0x20 / 4];
+    *entry = rec[0x24 / 4];
+}
+
+static uint32_t drop_pair_count(int32_t good, uint32_t ra)
+{
+    for (uint32_t i = 0; i < g_dropSeenN; i++) {
+        if (g_dropSeen[i].good == good && g_dropSeen[i].caller == ra)
+            return ++g_dropSeen[i].n;
+    }
+    if (g_dropSeenN < 256) {
+        g_dropSeen[g_dropSeenN].good   = good;
+        g_dropSeen[g_dropSeenN].caller = ra;
+        g_dropSeen[g_dropSeenN].n      = 1;
+        g_dropSeenN++;
+        return 1;
+    }
+    return 0xFFFFFFFFu;   // brak miejsca - loguj mimo to
+}
+
+static void drop_log(const char* tag, int32_t good, int32_t a2, int32_t levels,
+                     int32_t flag, int32_t x, int32_t y, uint32_t ra)
+{
+    uint32_t lt = 0, ent = 0;
+    good_lt_info(good, &lt, &ent);
+    dlog("[drop] %s good=%d lt=%d ltEntry=%d arg2=%d levels=%d flag=%d "
+         "pos=(%d,%d) caller=0x%X %s\n",
+         tag, good, (int)lt, (int)ent, a2, levels, flag, x, y, ra,
+         drop_caller_name(ra));
+}
+
+// 0x461AC5 - rozrzucanie wokół pozycji (tworzy stosy po count sztuk).
+static int __cdecl hook_drop_around(int32_t good, int32_t count, uint32_t pos,
+                                    int32_t levels, int32_t flag)
+{
+    const uint32_t ra = (uint32_t)(uintptr_t)__builtin_return_address(0);
+    ++g_nDropAround;
+    const bool coal = (good == (int32_t)GOOD_COAL) || IsModdedGood((uint32_t)good);
+    if (coal) ++g_nDropCoalAR;
+    const uint32_t seen = drop_pair_count(good, ra);
+    if (coal ? (g_nDropCoalAR <= 4000) : (seen <= 5)) {
+        drop_log("around", good, count, levels, flag,
+                 (int16_t)(pos & 0xFFFFu), (int16_t)(pos >> 16), ra);
+    }
+    return o_drop_around(good, count, pos, levels, flag);
+}
+
+// 0x4618BE - pojedynczy obiekt na mapie.
+static int __cdecl hook_drop_one(int32_t good, uint32_t posPtr, int32_t flag)
+{
+    const uint32_t ra = (uint32_t)(uintptr_t)__builtin_return_address(0);
+    ++g_nDropOne;
+    // Wywołania z wnętrza 0x461AC5 pomijamy (tamto loguje zbiorczo).
+    if (ra >= 0x461AC5 && ra < 0x461BA7)
+        return o_drop_one(good, posPtr, flag);
+
+    const bool coal = (good == (int32_t)GOOD_COAL) || IsModdedGood((uint32_t)good);
+    if (coal) ++g_nDropCoalOne;
+    const uint32_t seen = drop_pair_count(good, ra | 0x80000000u);
+    if (coal ? (g_nDropCoalOne <= 4000) : (seen <= 5)) {
+        int32_t x = 0, y = 0;
+        if (posPtr > 0x10000u && posPtr < 0x7FFFFFFFu) {
+            x = *(const int16_t*)posPtr;
+            y = *(const int16_t*)(posPtr + 2);
+        }
+        drop_log("one", good, 0, 0, flag, x, y, ra);
+    }
+    return o_drop_one(good, posPtr, flag);
+}
+
+// ============================================================================
 // Instalacja hookow
 // ============================================================================
 
@@ -1635,7 +1855,14 @@ static void __fastcall hook_init_landscape_table(void* self, void* edx)
             uint32_t lt = kv.first;
             uint32_t good = kv.second;
             *(uint32_t*)(0x510c60 + lt * 4u) = good;
-            clog("[lgm] table[%u] = %u (tooltip)\n", lt, good);
+            clog("[lgm] table[%u] = %u (landscapetype->good)\n", lt, good);
+            // Diagnostyka H2: pole +0x24 rekordu dobra tuz po wypelnieniu
+            // tabeli 0x510c60. Wpis -1 = lookup rejestru typow krajobrazu
+            // nie znalazl typu (konsumenci czytaja smieci spod array-0x8C).
+            if (g_landscapeDiagCalls < 4) {
+                g_landscapeDiagCalls++;
+                diag_good_landscape("init_landscape_table", good);
+            }
         }
     } else {
         clog("[lgm] Mapa nie wczytana - pomijam uzupełnienie tabeli 0x510c60\n");
@@ -1706,6 +1933,10 @@ ok &= install_one("anim_setup(45C23E)",   VA_ANIM_SETUP_45C23E,  (LPVOID)&hook_a
 // ok &= install_one("gate_46B696",          VA_GATE_46B696,   (LPVOID)&hook_gate_46b696,   (LPVOID*)nullptr);
 // ok &= install_one("carry_lookup(45C94B)", VA_CARRY_LOOKUP_45C94B, (LPVOID)&hook_carry_lookup_45c94b, (LPVOID*)nullptr);
 // ok &= install_one("action_loop(46B621)", VA_ACTION_LOOP_46B621, (LPVOID)&hook_action_loop_46b621, (LPVOID*)&o_action_loop_46b621);
+// ------ diagnostyka stosow na mapie (2026-11-10) - TYLKO LOG, bez zmian ------
+// DIAGNOSTYKA STOSOW WEGLA (2026-11-10) - USUNIETA PO WERYFIKACJI FIXA
+// ok &= install_one("drop_around(461AC5)", VA_DROP_AROUND, (LPVOID)&hook_drop_around, (LPVOID*)&o_drop_around);
+// ok &= install_one("drop_one(4618BE)",    VA_DROP_ONE,    (LPVOID)&hook_drop_one,    (LPVOID*)&o_drop_one);
 
     if (ok) {
         st = MH_EnableHook(MH_ALL_HOOKS);
@@ -1744,6 +1975,11 @@ static void shutdown_hooks()
          (unsigned long long)g_nStockWrite,
           g_carryLookupCalls,
          g_lines);
+    // DIAGNOSTYKA STOSOW WEGLA (2026-11-10) - USUNIETA
+    // clog("[exit] stosy na mapie: around=%llu one=%llu (wegiel: around=%llu one=%llu) par=%u\n",
+    //      (unsigned long long)g_nDropAround, (unsigned long long)g_nDropOne,
+    //      (unsigned long long)g_nDropCoalAR, (unsigned long long)g_nDropCoalOne,
+    //      g_dropSeenN);
 }
 
 // ============================================================================
