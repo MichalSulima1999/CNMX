@@ -65,6 +65,7 @@ static const uintptr_t VA_INIT_LANDSCAPE_TABLE = 0x412b62; // FUN_00412b62: inic
 static const uintptr_t VA_GATE_42DA65 = 0x42DA65;
 static const uintptr_t VA_SCHED_44A0D9 = 0x44A0D9;
 static const uintptr_t VA_GATE_42DB20 = 0x42DB20;  // czy good na liscie produkcyjnej joba?
+static const uintptr_t VA_GATE_42DB76 = 0x42DB76;  // czy jednostka "zna/obsluguje" dobro (tablica +0x1E0)
 static const uintptr_t VA_GATE_44B58A = 0x44B58A;
 static const uintptr_t VA_GATE_42C977 = 0x42C977;
 static const uintptr_t VA_GATE_4316F3 = 0x4316F3;
@@ -74,6 +75,33 @@ static const uintptr_t VA_TICK_473618 = 0x473618;  // handler +0xAB8==0x5A (sasi
 // Faza 1.6 - rozwiazanie kolizji w bramce 431DDF (ret 4 potwierdzone dis16)
 static const uintptr_t VA_GATE_431CED = 0x431CED;  // wymagana ilosc; arg = SLOT (nie dobro!)
 static const uintptr_t VA_GATE_431F37 = 0x431F37;  // revmap dobro->slot; arg = good (brak boundsu!)
+
+// Transport (2026-11-14) - kontener logistyczny jednostki (tragarz job 24).
+// Kontener = [0x510BE0] + [unit+0xB48]*0x54C; pole +0x1E8 wybiera rekord
+// Data/logic/vehicletypes.ini (0x511310, stride 0x1DC).
+//   0x4374F0: thiscall(container) -> wsk. rekordu vehicletype (bez arg. stosu)
+//   0x44B9BD: thiscall(container, good) -> slot (revmap[good]), ret 4
+static const uintptr_t VA_VT_GET_4374F0 = 0x4374F0;
+static const uintptr_t VA_SLOT_44B9BD    = 0x44B9BD;
+static const uint32_t  VT_GOOD_COUNT     = 0x28;   // liczba wpisow logicgood
+static const uint32_t  CT_VT_INDEX       = 0x1E8;  // indeks rekordu vehicletypes w kontenerze
+
+// Diagnostyka transportu (2026-11-18) - TYLKO LOG, zero zmian stanu.
+//   0x45ED3A: thiscall(unit, good) -> "czy w promieniu 0x28 pol jest zrodlo dobra",
+//             ret 4. To OSTATNIA bramka akcji 5 (0x46D265) przed [unit+0xAD0]=good.
+//   0x46D265: thiscall(unit) - akcja 5 "przynies dobro do budynku"; 0 arg. stosu.
+static const uintptr_t VA_ED3A_45ED3A    = 0x45ED3A;
+static const uintptr_t VA_ACT5_46D265    = 0x46D265;
+// Porownanie piekarnia vs chata smolarza (2026-11-22) - TYLKO LOG:
+//   0x45FC5A(unit, o1, o2, oGood, list) ret 0x10 - wybor dobra z budynku,
+//            w ktorym stoi jednostka; galaz B iteruje dobra 1..55 (0x2CB0).
+//   0x45EE0C(unit, good, oGood, oBld, list) ret 0x10 - szukanie budynku-zrodla.
+static const uintptr_t VA_FC5A_45FC5A    = 0x45FC5A;
+static const uintptr_t VA_EE0C_45EE0C    = 0x45EE0C;
+// Diagnostyka transportu (2026-11-18): 0x44B9FD(unit, containerIdx) - bramka
+// "czy jednostka moze wejsc do kontenera". Wołana z 0x41DB9F i 0x43D4D5,
+// czyli dokladnie z dwoch miejsc, ktore potem pisuja [unit+0xB48].
+static const uintptr_t VA_CANENTER_44B9FD = 0x44B9FD;
 
 // Faza 3 - lancuch ZAKONCZENIA produkcji (odkryty 2026-10-19 wieczorem):
 //   0x45C17B: thiscall(unit, actionId, param) ret 8
@@ -422,6 +450,7 @@ typedef int32_t (__fastcall *FnGateU)   (void* self, void* edx);                
 typedef int32_t (__fastcall *FnGateBG)  (void* self, void* edx, int32_t good, int32_t flag);// 4316F3
 typedef int32_t (__fastcall *FnGateBG1) (void* self, void* edx, int32_t good);              // 431DDF
 typedef int32_t (__fastcall *FnGateList)(void* self, void* edx, int32_t good);              // 42DB20
+typedef int32_t (__fastcall *FnGateUGF) (void* self, void* edx, int32_t good, int32_t flag);// 42DB76
 typedef int32_t (__fastcall *FnSetAction)(void* self, void* edx, int32_t actionId, int32_t param); // 45C17B
 typedef int32_t (__fastcall *FnStockWrite)(void* self, void* edx, int32_t good, int32_t amount,
                                             int32_t frac, int32_t flag);                     // 431B53
@@ -439,6 +468,7 @@ static FnUnit0     o_case46bdc1 = nullptr;
 static FnFindOwner o_find_owner = nullptr;
 static FnStockAdd  o_stock_add  = nullptr;
 static FnGateUG    o_gate_42da65 = nullptr;
+static FnGateUGF   o_gate_42db76 = nullptr;
 static FnUnit0     o_sched_44a0d9 = nullptr;
 static FnGateUG    o_gate_44b58a = nullptr;
 static FnGateU     o_gate_42c977 = nullptr;
@@ -447,6 +477,25 @@ static FnGateBG1   o_gate_431ddf = nullptr;
 static FnUnitTick  o_tick_473618 = nullptr;
 static FnGateBG1   o_gate_431ced = nullptr;   // Faza 1.6
 static FnGateBG1   o_gate_431f37 = nullptr;   // Faza 1.6
+// Transport (2026-11-14): 0x4374F0 (rekord vehicletype) i 0x44B9BD (good -> slot).
+// 0x4374F0 nie jest hookowane - wolamy je bezposrednio (czysty odczyt, ecx=self,
+// zero argumentow stosu, zwraca eax).
+typedef char*   (__fastcall *FnVtGetRaw)(void* self);
+typedef int32_t (__fastcall *FnSlotGet)(void* self, void* edx, int32_t good);
+static FnSlotGet o_slot_44b9bd  = nullptr;
+static uint64_t g_nSlot66 = 0;        // wywolania dla good >= 66
+static uint32_t g_nSlot66Log = 0;     // limit linii logu (bez spamu)
+// Diagnostyka transportu (2026-11-18)
+typedef int32_t (__fastcall *FnEd3a)(void* self, void* edx, int32_t good);
+static FnEd3a   o_ed3a_45ed3a = nullptr;
+typedef void    (__thiscall *FnAct5)(void* self);
+static FnAct5   o_act5_46d265 = nullptr;
+// 0x44B9FD: thiscall(unit, containerIdx) -> bool, ret 8
+typedef int32_t (__fastcall *FnCanEnter)(void* self, void* edx, int32_t a, int32_t b);
+static FnCanEnter o_canenter_44b9fd = nullptr;
+static uint64_t g_nEd3a = 0, g_nEd3aLog = 0;
+static uint64_t g_nAct5 = 0, g_nAct5Log = 0;
+static uint64_t g_nCanEnter = 0, g_nCanEnterLog = 0;
 static FnSetAction o_set_action  = nullptr;   // Faza 3
 typedef void (__thiscall *FnCarryRender)(void* self, int param);
 static FnCarryRender o_carry_render_42d575 = nullptr;
@@ -684,30 +733,89 @@ static void __fastcall hook_stock_add(void* self, void* edx, int32_t good, int32
 
 static uint64_t g_nG42DA65 = 0, g_nG44B58A = 0, g_nG42C977 = 0, g_nG4316F3 = 0, g_nG431DDF = 0;
 static uint64_t g_nTick473618 = 0;
+// 2026-11-22: osobny licznik dla sondy porownawczej 0x4316F3 (tylko caller
+// 0x45FCBD = petla 1..55 w 0x45FC5A, oraz 0x46D351 = petla 1..66 w 0x46D265).
+static uint64_t g_nCmpGate = 0;
+
+// 2026-11-19: "tragarz ignoruje wegiel nawet na ziemi" - 0x42DA65 jest bramka
+// w 0x41DF91 (podnoszenie obiektu z mapy); gdy zwroci 0, 0x41DF9A kasuje
+// [unit+0x1C]/[unit+0x218]/[unit+0x38C] i po cichu przerywa.
+// UWAGA: 0x42DA65 ustawia TYLKO AL - gorze EAX to smiec. Dlatego logujemy
+// "AL=%d", a nie cale EAX (wczesniejsze "-> 206679808" znaczylo AL=0!).
+// Logujemy tez dobra NIEmodowane, ktore tragarz obsluguje (3=kamien, 5=drewno,
+// 6=zelazo) - bez tego nie da sie porownac "dziala" z "nie dziala".
+static uint64_t g_nG42DA65Log = 0;
 
 static int32_t __fastcall hook_gate_42da65(void* self, void* edx, int32_t good)
 {
     int32_t r = o_gate_42da65(self, edx, good);
     g_nG42DA65++;
-    if (IsModdedGood((uint32_t)good)) {
-        // Faza 1.6 (U1): listCount z [0x511200]+p*0x1AE08+0x6928+job*0x400+4
+    if (self && good >= 0 && good < 0x83) {
         uint32_t ujob = *(uint32_t*)((char*)self + U_JOB);
-        uint32_t p    = *(uint32_t*)((char*)self + 0x14);
-        uintptr_t tb  = *(uintptr_t*)VA_PPRODLIST;
-        uint32_t cnt = 0xFFFFFFFF, l0 = 0, l1 = 0, l2 = 0;
-        if (tb && p < 0x100 && ujob < 512) {
-            uintptr_t sl = tb + (uintptr_t)p * STRIDE_PLIST + OFF_PLIST_JOB + (uintptr_t)ujob * 0x400;
-            cnt = *(uint32_t*)(sl + 4);
-            l0  = *(uint32_t*)(sl + 0xD8);
-            l1  = *(uint32_t*)(sl + 0xDC);
-            l2  = *(uint32_t*)(sl + 0xE0);
+        void*    ret  = __builtin_return_address(0);
+        // caller 0x41DF96 = powrot z 0x41DF91 (podniesienie obiektu z mapy).
+        // Logujemy TEN przypadek niezaleznie od dobra: jesli dobro wyszlo 0,
+        // znaczy ze obiekt na komorce nie jest rozpoznany jako wegiel.
+        bool interesting = IsModdedGood((uint32_t)good) ||
+                           (ujob == 24 &&
+                            (good == 3 || good == 5 || good == 6 || good == 66)) ||
+                           ((uintptr_t)ret == 0x41DF96);
+        if (interesting && g_nG42DA65Log < 1200) {
+            g_nG42DA65Log++;
+            // Faza 1.6 (U1): listCount z [0x511200]+p*0x1AE08+0x6928+job*0x400+4
+            uint32_t p    = *(uint32_t*)((char*)self + 0x14);
+            uintptr_t tb  = *(uintptr_t*)VA_PPRODLIST;
+            uint32_t cnt = 0xFFFFFFFF, l0 = 0, l1 = 0, l2 = 0;
+            if (tb && p < 0x100 && ujob < 512) {
+                uintptr_t sl = tb + (uintptr_t)p * STRIDE_PLIST + OFF_PLIST_JOB + (uintptr_t)ujob * 0x400;
+                cnt = *(uint32_t*)(sl + 4);
+                l0  = *(uint32_t*)(sl + 0xD8);
+                l1  = *(uint32_t*)(sl + 0xDC);
+                l2  = *(uint32_t*)(sl + 0xE0);
+            }
+            uint8_t cp = *((uint8_t*)self + U_CANPROD + (uint32_t)good);
+            // 0x42DA65 przy braku miejsca pracy (unit+0xB34 == -1) konczy sie na
+            // [pJobs + job*0x88 + 0x83] == 0. Logujemy te flage, zeby od razu
+            // widziec, czy po dodaniu wpisu do listy dobr zawodu bramka przejdzie.
+            char* jr = job_rec(ujob);
+            uint32_t jobflag = jr ? (uint32_t)(uint8_t)jr[0x83] : 0xFFFFFFFFu;
+            clog("[gate 42DA65] unit=%p job=%u good=%d AL=%d listCount=%u "
+                 "list=[%u,%u,%u] canprod[%d]=%u jobflag=[%u] caller=%p (#%llu)\n",
+                 self, ujob, good, (int)(r & 0xFF), cnt, l0, l1, l2, good, cp,
+                 jobflag, ret, (unsigned long long)g_nG42DA65);
         }
-        uint8_t cp = *((uint8_t*)self + U_CANPROD + (uint32_t)good);
-        clog("[gate 42DA65] unit=%p job=%u good=%d -> %d listCount=%u list=[%u,%u,%u] canprod[%d]=%u (#%llu)\n",
-             self, ujob, good, r, cnt, l0, l1, l2, good, cp,
-             (unsigned long long)g_nG42DA65);
     }
     return r;
+}
+
+// ============================================================================
+// 2026-11-20: 0x42DB76(self, good, flag) - "czy jednostka zna/obsluguje dobro".
+// Sprawdza [self+0x1E0+good], ale ta tablica ma TYLKO 56 bajtow:
+//   memset(self+0x1E0, 0, 0x38) @0x44B1EB  -> dobra 0..55.
+// Dla dobra 66 indeks trafia w self+0x222 = 3. bajt status[1], ktory 0x44B226
+// wypelnia stalymi 0xB..0xE (gorny bajt zawsze 0). Skutek: bramka ZAWSZE
+// odmawia dla wegla, a podniesienie sterty z ziemi (0x435D0B -> 0x435D12)
+// konczy sie cicho w 0x435E2C - dokladnie "tragarz ignoruje wegiel".
+// Poprawka: dla dobr spoza tablicy (>=56) zarejestrowanych w rejestrze moda
+// zwracamy 1 - to odpowiednik wpisu "tablica != 0". Reszta bez zmian.
+// ============================================================================
+static uint64_t g_nDb76 = 0, g_nDb76Log = 0;
+
+static int32_t __fastcall hook_gate_42db76(void* self, void* edx, int32_t good, int32_t flag)
+{
+    if (self != nullptr && good >= 56 && IsModdedGood((uint32_t)good)) {
+        g_nDb76++;
+        if (g_nDb76Log < 400) {
+            g_nDb76Log++;
+            uint32_t job = *(uint32_t*)((char*)self + U_JOB);
+            unsigned  oob = (unsigned)((uint8_t*)self)[0x1E0 + (uint32_t)good];
+            clog("[db76] unit=%p job=%u good=%d flag=%d byte@1E0+good=%u caller=%p -> 1 (#%llu)\n",
+                 self, job, good, flag, oob,
+                 __builtin_return_address(0), (unsigned long long)g_nDb76);
+        }
+        return 1;
+    }
+    return o_gate_42db76(self, edx, good, flag);
 }
 
 static int32_t __fastcall hook_gate_44b58a(void* self, void* edx, int32_t good)
@@ -737,9 +845,23 @@ static int32_t __fastcall hook_gate_4316f3(void* self, void* edx, int32_t good, 
     int32_t r = o_gate_4316f3(self, edx, good, flag);
     g_nG4316F3++;
     if (IsModdedGood((uint32_t)good)) {
-        clog("[gate 4316F3 REVMap] building=%p htype=%u good=%d flag=%d -> %d (wywolanie %llu)\n",
-             self, *(uint32_t*)((char*)self + B_HOUSETYPE), good, flag, r,
+        // 2026-11-18: adres wywolujacego - pozwala ustalic, ktora sciezka
+        // (0x46D34C = petla 0x46D265, czy cos innego) pyta o wegiel.
+        void* ret = __builtin_return_address(0);
+        clog("[gate 4316F3 REVMap] building=%p htype=%u good=%d flag=%d -> %d caller=%p (wywolanie %llu)\n",
+             self, *(uint32_t*)((char*)self + B_HOUSETYPE), good, flag, r, ret,
              (unsigned long long)g_nG4316F3);
+    } else {
+        // 2026-11-22 (porownanie piekarnia vs chata smolarza): dla dobr < 66
+        // logujemy TYLKO dwie petle wyboru dobra, bo tylko one decyduja o transporcie:
+        //   0x45FCBD - galaz B w 0x45FC5A, petla dobr 1..55 (limit 0x2CB0)
+        //   0x46D351 - petla dobr 1..66 w 0x46D265 (patch 0x6D386: 0x37 -> 0x42)
+        uintptr_t ret = (uintptr_t)__builtin_return_address(0);
+        if ((ret == 0x45FCBD || ret == 0x46D351) && g_nCmpGate < 5000) {
+            g_nCmpGate++;
+            clog("[cmp-gate] caller=%p htype=%u good=%d flag=%d -> %d\n",
+                 (void*)ret, *(uint32_t*)((char*)self + B_HOUSETYPE), good, flag, r);
+        }
     }
     return r;
 }
@@ -766,15 +888,24 @@ static int32_t __fastcall hook_gate_431ddf(void* self, void* edx, int32_t good)
     if (log) {
         uint32_t slotR = 0xFFFFFFFF;
         int32_t  stock = -1;
+        uint32_t field0 = 0, mult = 1, req = 0;
         char* rec = house_rec(htype);
         if (rec && good >= 0 && good < 122) {
             slotR = *(uint32_t*)(rec + OFF_REV_MAP + (size_t)good * 4);
             if (slotR < 122)
                 stock = (int32_t)*(uint32_t*)((char*)self + OFF_STOCK_CNT + (size_t)slotR * 4);
+            // 2026-11-18 (H4): dokladna wartosc wymagana - WOLAMY oryginal
+            // FUN_00431CED przez trampoline (moja replika mnoznika byla bledna:
+            // [0x510BC4]+0x5D200 nie jest staly w czasie).
+            if (slotR < 122 && o_gate_431ced != nullptr) {
+                field0 = *(uint32_t*)(rec + 0x68 + (size_t)slotR * 12);
+                req = (uint32_t)o_gate_431ced(self, nullptr, (int32_t)slotR);
+                mult = (field0 > 0) ? (req / field0) : 0;
+            }
         }
-        clog("[g431DDF] bldg=%p htype=%u good=%d slotR=%d stock=%d -> %d (#%llu)\n",
-             self, htype, good, (int32_t)slotR, stock, r,
-             (unsigned long long)g_nG431DDF);
+        clog("[g431DDF] bldg=%p htype=%u good=%d slotR=%d stock=%d field0=%u mult=%u req=%d -> %d caller=%p (#%llu)\n",
+             self, htype, good, (int32_t)slotR, stock, field0, mult, (int32_t)req, r,
+             __builtin_return_address(0), (unsigned long long)g_nG431DDF);
     }
     return r;
 }
@@ -1147,15 +1278,25 @@ static void __thiscall hook_pickup_4760bf(void* self)
     uint32_t ad0     = *(uint32_t*)((char*)self + 0xAD0);
     uint32_t ad4     = *(uint32_t*)((char*)self + 0xAD4);
 
+    // 2026-11-19: POPRZEDNI FILTR NAS OSLEPIAL. Logowal tylko 30 pierwszych
+    // wywolan w calej sesji (+ dobra modowane). Te 30 zjadali rolnicy (job 18),
+    // wiec podnoszenia drewna (5) przez tragarza nie bylo widac wcale.
+    // Teraz: tragarz (job 24) logowany ZAWSZE, z limitem 300 linii.
+    static uint64_t nPickup24 = 0;
+    bool logJob24 = (job == 24 && nPickup24 < 300);
+    if (job == 24) nPickup24++;
+
     o_pickup_4760bf(self);
 
     // logujemy tylko wybrane dobra (modowane) albo pierwsze 30 wywolan dowolnych
     static int nPickup = 0;
     nPickup++;
-    if (IsModdedGood(sel) || IsModdedGood(ad4) || nPickup <= 30) {
-        clog("[pickup] unit=%p sel=%u job=%u atomic=%u | PRZED ad0=%u ad4=%u | PO ad0=%u ad4=%u\n",
+    if (logJob24 || IsModdedGood(sel) || IsModdedGood(ad4) || nPickup <= 30) {
+        clog("[pickup] unit=%p sel=%u job=%u atomic=%u | PRZED ad0=%u ad4=%u | "
+             "PO ad0=%u ad4=%u caller=%p\n",
              self, sel, job, atomic_, ad0, ad4,
-             *(uint32_t*)((char*)self + 0xAD0), *(uint32_t*)((char*)self + 0xAD4));
+             *(uint32_t*)((char*)self + 0xAD0), *(uint32_t*)((char*)self + 0xAD4),
+             __builtin_return_address(0));
     }
 }
 
@@ -1823,6 +1964,230 @@ static int __cdecl hook_drop_one(int32_t good, uint32_t posPtr, int32_t flag)
 }
 
 // ============================================================================
+// FUN_0044B9BD - slot kontenera transportu dla dobra (revmap[good])
+//
+// BUG (2026-11-14): revmap[] rekordu vehicletypes (0x511310, stride 0x1DC) ma
+// DOKLADNIE 66 wpisow (good 0..65), zerowanych na -1 w 0x414F19 (`push 0x42`).
+// Parser `logicgood` (0x415149: cmp eax,0x37 / jg) przyjmuje tylko good 1..55,
+// wiec dobro 66 NIE MA slotu - odczyt [vt+0x78+66*4] = [vt+0x180] trafia w
+// `passengerslots` albo w dane poza rekordem. Log z 11.11.2026:
+//   [gate 42DA65] job=24 good=66 -> 206679808 listCount=0 canprod[66]=1
+// Skutek: cala logistyka kontenera (0x44B9AB/0x44B8BC/0x44B746/0x44B7B5)
+// dla wegla zwraca "brak", wiec tragarz nigdy nie podejmuje zlecenia.
+//
+// Poprawka (tylko odczyt, ZERO zmian danych): dla good >= 66 zwracamy wolny
+// slot = liczbe `logicgood` rekordu ([vt+0x28]). Slot ten nie koliduje z
+// zadnym istniejacym (revmap jest wypelniana gesto 0..n-1), a trzy tablice
+// ilosci na kontenerze (+0x338, +0x37A, +0x3BC) maja po 66 bajtow, wiec
+// indeks < 66 jest bezpieczny. Gdy rekord jest pusty (n == 0, np. typ 0),
+// zwracamy -1 - czyli dokladnie zachowanie oryginalu dla dobra bez slotu.
+static int32_t __fastcall hook_slot_44b9bd(void* self, void* edx, int32_t good)
+{
+    if (good >= (int32_t)REVMAP_COUNT) {
+        // Zabezpieczenie: rekord vehicletypes wybiera pole +0x1E8 (sensowne
+        // wartosci 1..6). Wartosc spoza zakresu = obiekt, ktory nie jest
+        // kontenerem transportu - nie ruszamy go (zwracamy -1 jak oryginal
+        // dla dobra bez slotu).
+        uint32_t vtIdx = *(uint32_t*)((char*)self + CT_VT_INDEX);
+        if (vtIdx >= 8) {
+            g_nSlot66++;
+            // 2026-11-18: ta galaz BYLA Cicha - teraz logujemy ja (H2).
+            // wartosc >= 8 oznacza, ze pole +0x1E8 nie jest indeksem
+            // vehicletypes, czyli self nie jest kontenerem transportu.
+            if (IsModdedGood((uint32_t)good) && g_nSlot66Log < 200) {
+                g_nSlot66Log++;
+                clog("[slot66] container=%p good=%d -> -1 (vtIdx=%u >= 8, NIE-kontener) (#%llu)\n",
+                     self, good, vtIdx, (unsigned long long)g_nSlot66);
+            }
+            return -1;
+        }
+        char* vt = ((FnVtGetRaw)VA_VT_GET_4374F0)(self);
+        uint32_t n = vt ? *(uint32_t*)(vt + VT_GOOD_COUNT) : 0;
+        if (n > 0 && n < REVMAP_COUNT) {
+            g_nSlot66++;
+            if (IsModdedGood((uint32_t)good) && g_nSlot66Log < 200) {
+                g_nSlot66Log++;
+                // H4: stock kontenera pod zwroconym slotem (+0x338).
+                int32_t cstock = (int32_t)*(uint8_t*)((char*)self + 0x338 + (size_t)n);
+                clog("[slot66] container=%p vt=%p vtIdx=%u good=%d -> slot=%u stock[u8]=%d (#%llu)\n",
+                     self, vt, vtIdx, good, n, cstock, (unsigned long long)g_nSlot66);
+            }
+            return (int32_t)n;
+        }
+        g_nSlot66++;
+        if (IsModdedGood((uint32_t)good) && g_nSlot66Log < 200) {
+            g_nSlot66Log++;
+            clog("[slot66] container=%p vt=%p vtIdx=%u good=%d -> -1 (logicgood=%u) (#%llu)\n",
+                 self, vt, vtIdx, good, n, (unsigned long long)g_nSlot66);
+        }
+        return -1;
+    }
+    return o_slot_44b9bd(self, edx, good);
+}
+
+// ============================================================================
+// Diagnostyka transportu wegla (2026-11-18) - TYLKO LOG, zero zmian stanu.
+//
+// 0x45ED3A(unit, good): "czy w promieniu 0x28 pol od [unit+0xB30] jest
+// zrodlo dobra". Dziala na dwoch mapach (callbacki 0x45EC07 / 0x45EC99).
+// To OSTATNIA bramka akcji 5 (0x46D265): jesli zwroci 0, tragarz NIE ustawia
+// [unit+0xAD0] = good i rezygnuje z transportu.
+// ============================================================================
+static int32_t __fastcall hook_ed3a_45ed3a(void* self, void* edx, int32_t good)
+{
+    int32_t r = o_ed3a_45ed3a(self, edx, good);
+    g_nEd3a++;
+    uint32_t job = self ? *(uint32_t*)((char*)self + U_JOB) : 0xFFFFFFFFu;
+    // 2026-11-22: logujemy tez KAZDE dobro dla tragarza (job 24) - bez tego
+    // nie da sie porownac "piekarnia dziala, chata smolarza nie".
+    if ((uint32_t)good >= REVMAP_COUNT || job == 24) {
+        if (g_nEd3aLog < 2000) {
+            g_nEd3aLog++;
+            uint32_t ad0 = self ? *(uint32_t*)((char*)self + 0xAD0) : 0xFFFFFFFFu;
+            uint32_t ad4 = self ? *(uint32_t*)((char*)self + 0xAD4) : 0xFFFFFFFFu;
+            uint32_t acc = self ? *(uint32_t*)((char*)self + 0xACC) : 0xFFFFFFFFu;
+            uint32_t b34 = self ? *(uint32_t*)((char*)self + 0xB34) : 0xFFFFFFFFu;
+            uint32_t htp = 0xFFFFFFFFu;
+            if (b34 != 0xFFFFFFFFu) {
+                char* pb = *(char**)VA_PBUILDINGS;
+                if (pb) htp = *(uint32_t*)(pb + (size_t)b34 * STRIDE_BUILDING + B_HOUSETYPE);
+            }
+            clog("[ed3a] unit=%p job=%u good=%d -> %d | acc=%u ad0=%u ad4=%u b34=%u htype=%u (#%llu)\n",
+                 self, job, good, r, acc, ad0, ad4, b34, htp, (unsigned long long)g_nEd3a);
+        }
+    }
+    return r;
+}
+
+// ============================================================================
+// 0x46D265(unit): akcja 5 "przynies dobro do budynku". thiscall, 0 arg. stosu.
+// Logujemy wejscie (co tragarz ma) i wyjscie (co wybral), zeby zobaczyc,
+// czy w ogole dochodzi do [unit+0xAD0] = 66.
+// ============================================================================
+static void __thiscall hook_act5_46d265(void* self)
+{
+    g_nAct5++;
+    uint32_t job = 0xFFFFFFFFu, ad0 = 0xFFFFFFFFu, ad4 = 0xFFFFFFFFu, acc = 0xFFFFFFFFu;
+    uint32_t b34 = 0xFFFFFFFFu, b48 = 0xFFFFFFFFu, htp = 0xFFFFFFFFu;
+    bool log = false;
+    if (self) {
+        job = *(uint32_t*)((char*)self + U_JOB);
+        ad0 = *(uint32_t*)((char*)self + 0xAD0);
+        ad4 = *(uint32_t*)((char*)self + 0xAD4);
+        acc = *(uint32_t*)((char*)self + 0xACC);
+        b34 = *(uint32_t*)((char*)self + 0xB34);   // indeks budynku
+        b48 = *(uint32_t*)((char*)self + 0xB48);   // indeks kontenera
+        if (b34 != 0xFFFFFFFFu) {
+            char* pb = *(char**)VA_PBUILDINGS;
+            if (pb) htp = *(uint32_t*)(pb + (size_t)b34 * STRIDE_BUILDING + B_HOUSETYPE);
+        }
+        log = (job == 24);          // tylko tragarz - bez spamu
+    }
+    if (log && g_nAct5Log < 1500) g_nAct5Log++;
+    if (log && g_nAct5Log <= 1500)
+        clog("[act5] WEJSCIE unit=%p job=%u acc=%u ad0=%u ad4=%u b34=%u htype=%u b48=%u (#%llu)\n",
+             self, job, acc, ad0, ad4, b34, htp, b48, (unsigned long long)g_nAct5);
+
+    o_act5_46d265(self);
+
+    if (log && g_nAct5Log <= 1500) {
+        uint32_t ad0b = self ? *(uint32_t*)((char*)self + 0xAD0) : 0xFFFFFFFFu;
+        uint32_t ad4b = self ? *(uint32_t*)((char*)self + 0xAD4) : 0xFFFFFFFFu;
+        uint32_t accb = self ? *(uint32_t*)((char*)self + 0xACC) : 0xFFFFFFFFu;
+        clog("[act5] WYJSCIE unit=%p job=%u acc=%u ad0=%u ad4=%u (#%llu)\n",
+             self, job, accb, ad0b, ad4b, (unsigned long long)g_nAct5);
+    }
+}
+
+// ============================================================================
+// POROWNANIE SCIEZEK: piekarnia (htype 14, dobro 19) vs chata smolarza
+// (htype 57, dobro 66) - 2026-11-22. TYLKO LOG, zero zmian stanu.
+//
+// Objaw z gry: tragarz przypisany do HQ wynosi produkt z budynku produkcyjnego
+// (dziala dla zwyklych dobr), ale wegla nie podnosi. Sondy odpowiadaja na dwa
+// pytania: (1) ktora galaz wyboru dobra decyduje, (2) czy rozni sie tylko limit
+// petli (1..55 vs 1..66), czy tez warunek wejscia w galaz.
+// ============================================================================
+typedef int32_t (__fastcall *FnFc5a45)(void* self, void* edx, void* o1, void* o2, void* oGood, void* list);
+typedef int32_t (__fastcall *FnEe0c45)(void* self, void* edx, int32_t good, void* o1, void* o2, void* list);
+static FnFc5a45 o_fc5a_45fc5a = nullptr;
+static FnEe0c45 o_ee0c_45ee0c = nullptr;
+static uint64_t g_nFc5a = 0, g_nFc5aLog = 0;
+static uint64_t g_nEe0c = 0, g_nEe0cLog = 0;
+
+static void cmp_unit_ctx(void* self, uint32_t* job, uint32_t* b34, uint32_t* htype, int32_t* bld2c)
+{
+    *job = 0xFFFFFFFFu; *b34 = 0xFFFFFFFFu; *htype = 0xFFFFFFFFu; *bld2c = -1;
+    if (!self) return;
+    *job = *(uint32_t*)((char*)self + U_JOB);
+    *b34 = *(uint32_t*)((char*)self + 0xB34);
+    if (*b34 == 0xFFFFFFFFu) return;
+    char* pb = *(char**)VA_PBUILDINGS;
+    if (!pb) return;
+    char* bld = pb + (size_t)(*b34) * STRIDE_BUILDING;
+    *htype = *(uint32_t*)(bld + B_HOUSETYPE);
+    *bld2c = *(int32_t*)(bld + 0x2C);
+}
+
+// 0x45FC5A: wybor dobra z budynku, w ktorym stoi jednostka ([unit+0xB34]).
+// Galaz A: [bld+0x2C] != 3 -> 0x45F87E (rekordy produkcji). Galaz B: == 3 ->
+// petla dobr 1..55 (0x2CB0) z bramka 0x4316F3(bld, good, 0).
+static int32_t __fastcall hook_fc5a_45fc5a(void* self, void* edx, void* o1, void* o2, void* oGood, void* list)
+{
+    uint32_t job, b34, htp; int32_t bld2c;
+    cmp_unit_ctx(self, &job, &b34, &htp, &bld2c);
+    int32_t r = o_fc5a_45fc5a(self, edx, o1, o2, oGood, list);
+    g_nFc5a++;
+    if (job == 24 && g_nFc5aLog < 3000) {
+        g_nFc5aLog++;
+        int32_t chosen = -1;
+        if (oGood) chosen = *(int32_t*)oGood;
+        clog("[fc5a] unit=%p job=%u b34=%u htype=%u bld2c=%d -> %d good=%d (l.%llu)\n",
+             self, job, b34, htp, bld2c, r, chosen, (unsigned long long)g_nFc5a);
+    }
+    return r;
+}
+
+// 0x45EE0C: szukanie budynku-zrodla dobra. Callerzy: 0x473F4C (good 3),
+// 0x473FC8 (good 5), 0x46B56F, 0x475101, 0x475590.
+static int32_t __fastcall hook_ee0c_45ee0c(void* self, void* edx, int32_t good, void* o1, void* o2, void* list)
+{
+    uint32_t job, b34, htp; int32_t bld2c;
+    cmp_unit_ctx(self, &job, &b34, &htp, &bld2c);
+    int32_t r = o_ee0c_45ee0c(self, edx, good, o1, o2, list);
+    g_nEe0c++;
+    if (job == 24 && g_nEe0cLog < 2000) {
+        g_nEe0cLog++;
+        int32_t v1 = o1 ? *(int32_t*)o1 : -1;
+        int32_t v2 = o2 ? *(int32_t*)o2 : -1;
+        clog("[ee0c] unit=%p job=%u b34=%u htype=%u bld2c=%d good=%d -> %d out1=%d out2=%d (l.%llu)\n",
+             self, job, b34, htp, bld2c, good, r, v1, v2, (unsigned long long)g_nEe0c);
+    }
+    return r;
+}
+
+// ============================================================================
+// 0x44B9FD(unit, containerIdx): "czy jednostka moze wejsc do kontenera".
+// thiscall, 2 arg. stosu, `ret 8`. To jest ostatnia bramka przed
+// [unit+0xB48] = containerIdx (0x41DBC3 / 0x43D4FB).
+// ============================================================================
+static int32_t __fastcall hook_canenter_44b9fd(void* self, void* edx, int32_t a, int32_t b)
+{
+    int32_t r = o_canenter_44b9fd(self, edx, a, b);
+    g_nCanEnter++;
+    // UWAGA: self = KONTENER (0x41DB99: add ecx,[0x510BE0]), a NIE jednostka.
+    // Dlatego NIE filtrujemy po job - logujemy wszystkie wywolania (limit).
+    if (g_nCanEnterLog < 300) {
+        g_nCanEnterLog++;
+        uint32_t vtIdx = self ? *(uint32_t*)((char*)self + CT_VT_INDEX) : 0xFFFFFFFFu;
+        clog("[canenter] container=%p vtIdx=%u arg1=%d arg2=%d -> %d caller=%p (#%llu)\n",
+             self, vtIdx, a, b, r, __builtin_return_address(0),
+             (unsigned long long)g_nCanEnter);
+    }
+    return r;
+}
+
+// ============================================================================
 // Instalacja hookow
 // ============================================================================
 
@@ -1894,6 +2259,7 @@ static bool install_hooks()
     ok &= install_one("find_owner(43267F)", VA_FIND_OWNER, (LPVOID)&hook_find_owner, (LPVOID*)&o_find_owner);
     ok &= install_one("stock_add(44B910)",  VA_STOCK_ADD,  (LPVOID)&hook_stock_add,  (LPVOID*)&o_stock_add);
     ok &= install_one("gate 42DA65",        VA_GATE_42DA65,(LPVOID)&hook_gate_42da65,(LPVOID*)&o_gate_42da65);
+    ok &= install_one("gate 42DB76",        VA_GATE_42DB76,(LPVOID)&hook_gate_42db76,(LPVOID*)&o_gate_42db76);
     ok &= install_one("sched 44A0D9",       VA_SCHED_44A0D9,(LPVOID)&hook_sched_44a0d9,(LPVOID*)&o_sched_44a0d9);
     ok &= install_one("gate 44B58A",        VA_GATE_44B58A,(LPVOID)&hook_gate_44b58a,(LPVOID*)&o_gate_44b58a);
     ok &= install_one("gate 42C977",        VA_GATE_42C977,(LPVOID)&hook_gate_42c977,(LPVOID*)&o_gate_42c977);
@@ -1901,6 +2267,16 @@ static bool install_hooks()
     ok &= install_one("gate 431DDF",        VA_GATE_431DDF,(LPVOID)&hook_gate_431ddf,(LPVOID*)&o_gate_431ddf);
     ok &= install_one("gate 431CED",        VA_GATE_431CED,(LPVOID)&hook_gate_431ced,(LPVOID*)&o_gate_431ced);
     ok &= install_one("gate 431F37",        VA_GATE_431F37,(LPVOID)&hook_gate_431f37,(LPVOID*)&o_gate_431f37);
+    // Transport (2026-11-14): slot dobra w kontenerze (revmap good->slot).
+    // 0x4374F0 (rekord vehicletypes) wolamy bezposrednio z detouru - nie hookujemy.
+    ok &= install_one("slot(44B9BD)",       VA_SLOT_44B9BD, (LPVOID)&hook_slot_44b9bd, (LPVOID*)&o_slot_44b9bd);
+    // Diagnostyka transportu wegla (2026-11-18) - TYLKO LOG.
+    ok &= install_one("ed3a(45ED3A)",       VA_ED3A_45ED3A, (LPVOID)&hook_ed3a_45ed3a, (LPVOID*)&o_ed3a_45ed3a);
+    ok &= install_one("act5(46D265)",       VA_ACT5_46D265, (LPVOID)&hook_act5_46d265, (LPVOID*)&o_act5_46d265);
+    // Porownanie piekarnia vs chata smolarza (2026-11-22) - TYLKO LOG.
+    ok &= install_one("fc5a(45FC5A)",       VA_FC5A_45FC5A, (LPVOID)&hook_fc5a_45fc5a, (LPVOID*)&o_fc5a_45fc5a);
+    ok &= install_one("ee0c(45EE0C)",       VA_EE0C_45EE0C, (LPVOID)&hook_ee0c_45ee0c, (LPVOID*)&o_ee0c_45ee0c);
+    ok &= install_one("canenter(44B9FD)",   VA_CANENTER_44B9FD, (LPVOID)&hook_canenter_44b9fd, (LPVOID*)&o_canenter_44b9fd);
     ok &= install_one("tick 473618",        VA_TICK_473618,(LPVOID)&hook_tick_473618,(LPVOID*)&o_tick_473618);
     ok &= install_one("set_action(45C17B)",  VA_SET_ACTION,  (LPVOID)&hook_set_action,  (LPVOID*)&o_set_action);
     ok &= install_one("prod_finish(468BAE)", VA_PROD_FINISH, (LPVOID)&hook_prod_finish, (LPVOID*)&o_prod_finish);
@@ -1960,6 +2336,7 @@ static void shutdown_hooks()
          "[exit] bramki: 42DA65=%llu 44B58A=%llu 42C977=%llu 4316F3=%llu 431DDF=%llu tick473618=%llu\n"
          "[exit] Faza1.6: 431CED=%llu 431F37=%llu probki ced(13/14)=%u ced(7-9)=%u ddf(13/14)=%u\n"
          "[exit] Faza3: set_action=%llu prod_finish=%llu stock_write=%llu\n[exit] carry_lookup calls=%d actionLoop calls=%d\n"
+         "[exit] transport: slot66=%llu ed3a=%llu (log=%llu) act5=%llu (log=%llu) canenter=%llu (log=%llu)\n"
          "[exit] linii logu=%u\n",
          (unsigned long long)g_nUnitTick, (unsigned long long)g_nDispatcher,
          (unsigned long long)g_nPotter,   (unsigned long long)g_nCase46BDC1,
@@ -1974,7 +2351,16 @@ static void shutdown_hooks()
          (unsigned long long)g_nSetAction, (unsigned long long)g_nProdFinish,
          (unsigned long long)g_nStockWrite,
           g_carryLookupCalls,
+         g_actionLoopCalls,
+         (unsigned long long)g_nSlot66, (unsigned long long)g_nEd3a,
+         (unsigned long long)g_nEd3aLog, (unsigned long long)g_nAct5,
+         (unsigned long long)g_nAct5Log,
+         (unsigned long long)g_nCanEnter, (unsigned long long)g_nCanEnterLog,
          g_lines);
+    clog("[exit] cmp: fc5a=%llu (log=%llu) ee0c=%llu (log=%llu) cmpGate=%llu\n",
+         (unsigned long long)g_nFc5a, (unsigned long long)g_nFc5aLog,
+         (unsigned long long)g_nEe0c, (unsigned long long)g_nEe0cLog,
+         (unsigned long long)g_nCmpGate);
     // DIAGNOSTYKA STOSOW WEGLA (2026-11-10) - USUNIETA
     // clog("[exit] stosy na mapie: around=%llu one=%llu (wegiel: around=%llu one=%llu) par=%u\n",
     //      (unsigned long long)g_nDropAround, (unsigned long long)g_nDropOne,
