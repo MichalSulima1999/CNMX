@@ -73,6 +73,7 @@ Punkt startowy dla nowej sesji. Czytaj **od góry** — najnowsze na początku.
 
 | Plik | Temat |
 |---|---|
+| [`LIMIT-DOBR.md`](LIMIT-DOBR.md) | **Stan granic dóbr (23.11).** Ile dóbr działa dziś (indeksy 0..66), ile wynosił limit przed CNMX (`0x42` = 66, **podniesiony o +1**), 12 warstw limitu (walidatory `0x7F` vs pętle runtime `0x43`), **zweryfikowane adresy** miejsc ograniczających (`0x414F19`/`0x415443` revmap, `0x412B98`/`0x415149`/`0x467939` pętle `0x37`, `0x433E13`/`0x433E36` liczniki `unit+0x328`/`+0x430`, `0x45FCFE` guard), przepis dodania surowca ≤ 66 (tylko dane) oraz **plan Phase 2 (67..126) w 9 krokach z kryteriami odbioru i ryzykiem**. Narzędzia: `audit_good_bounds.py`, `report_goods_pool.py`. |
 | [`jak-dodac-budynek-lub-surowiec.md`](jak-dodac-budynek-lub-surowiec.md) | Procedura dodania dobra/budynku. |
 | [`PLAN-narzedzia-gui.md`](PLAN-narzedzia-gui.md) | **Docelowe narzędzie z GUI** (zastąpi `modkit.py`): zakres MVP, model danych, architektura, otwarte decyzje. |
 | [`STANDARD-pliki-ini.md`](STANDARD-pliki-ini.md) | **Format danych:** cp1250, CRLF, bez BOM; co naprawiono 2026-10-22 i jak działa odtwarzanie utraconych liter (`.ai/scripts/ini_normalize.py`). |
@@ -96,5 +97,5 @@ Punkt startowy dla nowej sesji. Czytaj **od góry** — najnowsze na początku.
 1. `EtapC` = dane/tabele; `cnmod_hook` = zachowanie. Bez duplikacji.
 2. `cnmod_hook` **nie** patchuje `0x46BAD7` ani `FUN_0044A0D9` (własność EtapC).
 3. Frida tylko tam, gdzie MinHook nie hookuje; tylko RAM, nigdy `Interceptor`.
-4. Granica dóbr `0x42 → 0x43`; nigdy `0x7F`.
+4. Granica dóbr `0x42 → 0x43`; nigdy `0x7F` (szczegóły: [`LIMIT-DOBR.md`](LIMIT-DOBR.md)).
 5. Zawsze kończ sesję wpisem `HANDOFF-<data>-<temat>.md` i dopisz go do tego indeksu.

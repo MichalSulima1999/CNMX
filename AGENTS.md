@@ -43,6 +43,9 @@ Zasady podziału:
 
 - **Gra musi być zamknięta** przed nadpisaniem DLL/EXE. Najpierw zapisz grę.
 - Granica dóbr: **`0x42 → 0x43`** (67). Nigdy `0x7F`.
+- **Stan granic i plan powiększenia: `.ai/docs/LIMIT-DOBR.md`** (audyt: `python .ai\scripts\audit_good_bounds.py`).
+  Nowy surowiec ≤ 66 = tylko dane; 67+ wymaga Phase 2 (`unit+0x21C` 66→127, `revmap[]`,
+  ~50 granic `0x43`/`0x37`, tablica `0x45FC5A`, format zapisu).
 - **Nie zmieniaj** `jobDefaultGood 56 66` na `5` (teoria `selgood` odrzucona).
 - `revmap[]` w `house_type` ma tylko **66 wpisów** — pilnuje tego strażnik
   `hook_gate_431f37` w `cnmod_hook`; nie usuwaj go.
