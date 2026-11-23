@@ -1,0 +1,6 @@
+﻿# RE — Search: funkcje uzywajace +0x195 (can_produce)
+
+Znalezione: 0x4a52d9, 0x4ab248, 0x473461, 0x42da65, 0x42db20, 0x435554, 0x44a0d9, 0x44a98a, 0x44b226, 0x44b2fa
+
+Wniosek: 0x435554 i 0x44b226/0x44b2fa to potencjalne miejsca ustawiania can_produce (do sprawdzenia).
+

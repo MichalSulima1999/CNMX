@@ -1,0 +1,7 @@
+# RE — Search: wywołania 0x118 (stock_count)
+
+Znalezione (wybrane): 0x4a39a0, 0x4a76fd, 0x4a8a1e, 0x4a8f49, 0x4a9a4f, 0x4ad2b2, 0x4adb2d, 0x4766a8, 0x476789, 0x476a03, 0x476f68, 0x476fb0, 0x4d24bb, 0x4dcebc, 0x425315, 0x425378, 0x4253fb, 0x42548a, 0x4259ed, 0x43179d
+
+Wniosek: 0x118 (stock_count) jest używany w wielu funkcjach UI (0x4axxxx) i logiki (0x42xxxx, 0x43xxxx). To sugeruje, że grupowanie dóbr w magazynie odbywa się przez stock_count i logicstock (0x60 w house_type).
+
+Następny krok: przeanalizować 0x43179d (wywoływany z 0x40bd39? nie, ale używa 0x118) lub 0x425315 (logika produkcji).
