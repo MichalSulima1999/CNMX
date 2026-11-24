@@ -1,9 +1,9 @@
-# LIMIT DÓBR — stan na 23.11.2026 i plan powiększenia
+# LIMIT DÓBR — stan na 24.11.2026 i plan powiększenia
 
 Dokument referencyjny: **ile surowców (dóbr) może obsłużyć silnik CNMX, co dokładnie to
 ogranicza i co trzeba zmienić, jeśli kiedyś trzeba będzie dodać dobro 67+**.
-Aktualizowany przy każdej zmianie granic. Powiązany handoff: `HANDOFF-2026-11-23-JOB24-PLANISTA-HQ-55.md`
-(sekcja 10 = skrót tego dokumentu).
+Aktualizowany przy każdej zmianie granic. Powiązany handoff: `HANDOFF-2026-11-24-PHASE2-S1-REVMAP-BAJTOWA.md`
+(etap S1 Phase 2: `house_type` obsługuje dóbra 0..126 w `revmap`/`prodmap`).
 
 ---
 
@@ -15,11 +15,12 @@ Aktualizowany przy każdej zmianie granic. Powiązany handoff: `HANDOFF-2026-11-
 | Ile wynosił limit **przed CNMX**? | `0x42` = 66 → indeksy 0..65 |
 | O ile podnieśliśmy limit? | **+1** (granica `0x42` → `0x43`), tyle było trzeba na węgiel 66 |
 | Czy nowy surowiec ≤ 66 wymaga zmian w kodzie? | **Nie** — wystarczą dane (`logicstock` + `logicproduction`) |
-| Czy nowy surowiec 67+ zadziała? | **Nie** — potrzebna relokacja tablic + ~50 granic (plan poniżej) |
-| Czy struktury są przygotowane na 127? | Częściowo: walidatory i stride już `0x7F`, ale **pętle runtime nie** |
+| Czy nowy surowiec 67+ zadziała? | **Częściowo (24.11)**: warstwa budynków (`house_type`) obsługuje 0..126 — patrz §3a. Nadal blokują: rekord `unit` (S3), pojazdy (S2), pętle `0x37` (S4) |
+| Czy struktury są przygotowane na 127? | Częściowo: walidatory i stride już `0x7F`, `house_type` już tak (S1), ale **pętle runtime nie** |
 
-**Zasada nadrzędna:** `0x7F` (127) jest **zakazane** dopóki Phase 2 nie jest zrobiony i
-przetestowany. Granica `0x43` (67) to maksimum dla obecnej puli dóbr.
+**Zasada nadrzędna:** `0x7F` (127) jest **zakazane** do czasu ukończenia i przetestowania
+Phase 2. Granica `0x43` (67) to maksimum dla **dóbr nośonych przez jednostki i pojazdy**;
+warstwa typów budynków (`house_type`) od 24.11 obsługuje już 0..126.
 
 ---
 
@@ -37,26 +38,101 @@ liczniki w runtime nadal sięgają 66 (`0x43`). To najczęstsze nieporozumienie 
 
 ---
 
-## 3. Warstwy limitu (stan 23.11.2026)
+## 3. Warstwy limitu (stan 24.11.2026)
 
 | # | warstwa | pojemność | stan | uwagi |
 |---|---|---|---|---|
 | 1 | walidator `goodtypes` (`0x4159F1`) | 127 | **OK** (`0x42`→`0x7F`) | `Data/logic/goodtypes.ini` może mieć rekordy 0..126 |
 | 2 | walidatory `house_type` (`0x41542C`), `jobs_type` (`0x4163FA`) | 127 | **OK** (`0x7F`) | nie dotyczy dóbr, ale struktury są szerokie |
 | 3 | struktura rekordu plemienia | `NEW_STRIDE 0x7F`, `NEW_ELEM_SIZE 0xB2B0` | **OK** | tablice per-plemień przeniesione w ogon |
-| 4 | `revmap[]` w `house_type` (`+0x37C`) i `vehicletype` (`+0x78`) | **66** | **limit** | `house`: `0x37C + 0x108 = 0x484` = licznik `logicproduction` → indeks 66 wchodzi na licznik; omijane strażnikiem `hook_gate_431f37`. `vehicle`: 66 wpisów wypełnianych w `0x414F24` |
-| 4b | `prodmap[]` w `house_type` (`+0x4D8`) | **66** | **limit (martwy)** | **tylko zapis** (`0x415849`), **zero odczytów**; indeks 66 trafia w `+0x5E0` (bajt flagi). Nie ma wypełniacza. Pominięte w starszym planie Phase 2 |
-| 5 | `unit+0x21C` `stan[good]` | **66** dwordów (0x108, do +0x324) | **limit** | dobro 67 → `+0x328` = licznik produkcji → kolizja |
+| 4 | `revmap[]` w `house_type` (`+0x37C`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1)** | wypełnianie 127 × `0xFF`, zapis `al`, 3 odczyty przez stub `movsx` w code cave (`0x4F21D0`/`0x4F21E0`) |
+| 4b | `prodmap[]` w `house_type` (`+0x4D8`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1)** | tylko zapis (`0x415849`), zero odczytów — zmiana na bajt znosi kolizję z `+0x5E0` |
+| 4c | `revmap[]` w `vehicletype` (`+0x78`) + flagi `+0x2C` + flagi `+0x184` | **66** / **55** / **55** | **limit** | trzy tablice per-dobro, rekord `0x1DC` pełny → wymaga powiększenia rekordu; patrz §3b |
+| 5 | `unit+0x21C` `stan[good]` | **66** dwordów (0x108, do +0x324) | **limit** | dobro 66 → dziura `+0x324` (0 odwołań) — przypadek; dobro 67 → `+0x328` = licznik produkcji → kolizja |
 | 6 | `unit+0x328` (liczniki produkcji) i `unit+0x430` (liczniki zużycia) | **66** każdy | **limit** | pętle `0x433E13` / `0x433E36` |
 | 7 | granice indeksu dobra w runtime (`cmp …,0x42` → `0x43`) | **67** | **OK dla 1..66** | 44 wpisy jednobajtowe `0x43` w `patches_ext.h` |
 | 8 | pętle `0x37` (55) — rejestracja krajobrazu, parser `logicgood`, AI tragarza | **55** | **limit dla 56+** | patrz §5 |
 | 9 | tablica kandydatów w `0x45FC5A` (2 × 66 dword na stosie) | **66** | **limit** | guard `0x0005FD04` (`0x42`) — świadomie przywrócony 10.11 |
 
-> **Poprawka 24.11 (inwentarz P1):** lista zapasów `house_type` ma **66** slotów, nie 15:
-> wpisy 12 B od `+0x64` zajmują `+0x64…+0x37B` (66 × 12 = `0x318`, dokładnie do `revmap`),
-> ilości `+0x118` (66 × 4), frakcje `+0x220`. Parser (`0x41575C`) dopuszcza 67 wpisów
-> (`cmp [esi+0x60], 0x43`) — wpis 67 nadpisałby `revmap[0..2]`.
+> **Poprawka 24.11 (inwentarz P1 + etap S1):** lista zapasów `house_type` ma **66** slotów,
+> nie 15: wpisy 12 B od `+0x64` zajmują `+0x64…+0x37B` (66 × 12 = `0x318`, dokładnie do
+> `revmap`), ilości `+0x118` (66 × 4), frakcje `+0x220`. Parser (`0x41575C`) dopuszczał
+> **67** wpisów (`cmp [esi+0x60], 0x43`) — wpis 67 nadpisywałby `revmap[0..2]`.
+> **S1 przywróciło tu `0x42`** (66 wpisów = 0..65, ostatni kończy się na `+0x37B`,
+> zero kolizji). Dane mają max **50** wpisów na blok, więc nic nie tracimy.
 > Szacunek kosztu powiększenia: `PHASE2-REV2-PLAN.md`.
+
+---
+
+## 3a. Etap S1 — wdrożony 24.11.2026 (`house_type` 0..126)
+
+**Cel:** usunąć „dziurę" przy dobrym 66 i dać `house_type` pełne 127 dóbr, **bez zmiany
+layoutu rekordu i bez zmiany stride'u** (`0x624`) — czyli bez ryzyka dla zapisów gry.
+
+**Mechanizm:** indeksy w mapach `good → slot` są małe (0..66), więc mapa dwordów
+(`4 B × 66 = 264 B`) zamienia się w mapę bajtów (`1 B × 127 = 127 B`). Zapis i zerowanie
+da się podmienić **w miejscu** (te same długości instrukcji); odczyt z bajtu wymaga
+`movsx` (8 B) zamiast `mov` (7 B) → **3 odczyty przeniesione do code cave**.
+
+| co | adres | zmiana |
+|---|---|---|
+| zerowanie `revmap` (127 × `0xFF`) | `0x415443` | `push 0x42` → `push 0x7F` |
+| zerowanie `revmap` bajtami | `0x41544F` | `rep stosd` → `rep stosb` |
+| zapis `revmap[good] = slot` | `0x4157B1` | `mov [esi+edi*4+0x37C],eax` → `mov [esi+edi+0x37C],al` (7 B) |
+| zapis `prodmap[good] = idx prod.` | `0x415849` | `mov [esi+eax*4+0x4D8],ecx` → `mov [esi+eax+0x4D8],cl` (7 B) |
+| limit indeksu dobra w `logicstock` | `0x41578E` | `cmp edi,0x43` → `cmp edi,0x7E` (dobra 0..126) |
+| guard liczby wpisów `logicstock` | `0x41575F` | `cmp [esi+0x60],0x43` → `0x42` (przywrócenie oryginału) |
+| odczyt `revmap` (flagi slotu budynku) | `0x41CA21` | `mov eax,[eax+ecx*4+0x37C]` → `call 0x4F21D0` + 2 × `nop` |
+| odczyt `revmap` (zapytanie o dobro) | `0x41CA65` | j.w. → `call 0x4F21D0` + 2 × `nop` |
+| odczyt `revmap` (bramka `FUN_00431F37`) | `0x431F4A` | `mov eax,[ecx+edx*4+0x37C]` → `call 0x4F21E0` + 2 × `nop` |
+| stub A | `0x4F21D0` | `movsx eax, byte [eax+ecx+0x37C]` + `ret` (9 B) |
+| stub B | `0x4F21E0` | `movsx eax, byte [ecx+edx+0x37C]` + `ret` (9 B) |
+
+**Code cave:** `.text` ma **3637 B** niewykorzystanego paddingu za końcem kodu
+(`RVA 0xF21CB…0xF2FFF`, VA `0x4F21CB…0x4F2FFF`) — zmapowany i wykonywalny, **zero
+wskazników** w całym pliku na ten zakres (sprawdzone bajt po bajcie). Stuby `movsx`
+zachowują flagi (`movsx` nie zmienia ZF/CF…), `call`/`ret` są symetryczne — semantyka
+odczytu identyczna z `mov` dwordowym (`0xFF` → `-1`).
+
+**Układ po S1 (rekord `0x624`):** `revmap` `+0x37C…+0x3FA` (127 B), wolne `+0x3FB…+0x483`,
+`logicproduction` licznik `+0x484`, lista `+0x488`, `prodmap` `+0x4D8…+0x556` (127 B),
+wolne `+0x557…+0x5DF`, flagi `+0x5E0…`. **Zero kolizji** — sprawdzone testem
+`.ai/scripts/test_phase2_s1_layout.py`.
+
+**Kryteria odbioru (do wykonania w grze):** węgiel 66 działa jak dotąd (produkcja →
+`stockWrite` → transport → HQ), brak `logs/crash.txt`, brak zmian w `cnmod_hook.dll`
+(hook `hook_gate_431f37` nadal skanuje `logicstock` dla dobr ≥ 66 — to teraz zbędna,
+ale nieszkodliwa siatka).
+
+---
+
+## 3b. Etap S2 — `vehicletype` (24.11.2026, **nie wdrożony**)
+
+S2 okazał się **3× droższy**, niż wynikało z planu: rekord pojazdu (`vehicletype`,
+stride `0x1DC`, 8 sztuk, alokacja `0xD04`) ma **trzy** tablice per-dobro, a nie jedną:
+
+| tablica | zakres | zawartość | czytelnicy |
+|---|---|---|---|
+| `+0x2C` | bajty | flaga „pojazd przewozi dobro X" (`logicgood`) | `0x4AA41E`, `0x4AA454`, `0x4AA569` (sprawdzają `vt[good+0x2C] != 0`) |
+| `+0x78` | dwordy | `revmap[good] = slot` | `0x44B9C6` (+ `0x47FBBE`, `0x48ADFA`, `0x4CB90D`), specjalne `+0xB8`/`+0xBC` = `revmap[16]`/`revmap[17]` |
+| `+0x184` | bajty | druga flaga per-dobro (`lgps`) | `0x44BB7D`, `0x44BD21`, `0x44C6F5` |
+
+Do tego:
+
+- **rekord jest pełny** — `+0x180` (dword), `+0x1BC`, `+0x1CC`, `+0x1D4` (podobiekt), `+0x1D8`;
+  na 127 B dla trzech tablic nie ma miejsca → trzeba **powiększyć rekord** (stride `0x1DC`),
+- **lista dóbr handlowych** to statyczna tabela w `.rdata` (VA `0x4F6590`): **7 grup × 14
+  dwordów = 98 miejsc**, zawiera dóbra **1..55** (reszta to pady `0`); pętla po grupach
+  kończy się na `cmp [ebp-8],0x62` (`0x4AA443`),
+- druga pętla po flagach: `cmp edi,0x37` (`0x4AA4AB`) → dobra 1..55,
+- parser `logicgood`: `cmp eax,0x37; jg` (`0x415149`) → dobra 1..55,
+- sloty kontenera (`+0x338`, `+0x37A`, `+0x3BC`, 66 B każdy) → slotów nadal ≤ 66, **OK**,
+- realnych odwołań do stride'u `0x1DC` jest ~27 (13 × `imul`), a nie 73 — fałszywymi
+  były trafienia z `0x1DC` jako *disp* w innych strukturach.
+
+**Wniosek:** S2 to osobny podsystem (tabela dóbr handlowych + listy przewożonek 14/group +
+powiększenie rekordu), nie „przeniesienie `revmap`". Szacowany koszt: **40–60 patchy
+w 4 mechanizmach**, każdy z testem w grze. Dlatego S2 **nie został wdrożony** w tej sesji.
 | 10 | `vehicletypes` `logicgood` (dopuszczone dobra w pojeździe) | **55** | obejście | hook `0x44B9BD` (licznik `logicgood`) |
 | 11 | format zapisu gry | layout 66 | **limit** | zmiana rozmiaru tablic = konflikt z istniejącymi save'ami |
 | 12 | dane (`houses.ini`, `goodtypes.ini`) | dowolne | **OK** | `logicstock`/`logicproduction` — brak limitu 66 w formacie |
@@ -67,23 +143,32 @@ Wniosek: **dobra 1..66** przechodzą przez wszystkie warstwy; **67+** blokuje wa
 
 ## 4. Zweryfikowane miejsca limitu (disasm, 23.11.2026)
 
-Punkty potwierdzone instrukcjami (nie zgadywanką). Stan: `patches_ext.h` = 773 wpisy.
+Punkty potwierdzone instrukcjami (nie zgadywanką). Stan: `patches_ext.h` = **786 wpisów**
+(773 → 786 po etapie S1).
 W tabeli podany jest **adres bajtu natychmiastowej** (imm) — instrukcję zawsze poprzedza o 1–3 B.
 
 | VA (imm) | instrukcja | co ogranicza | stan |
 |---|---|---|---|
-| `0x414F19` | `push 0x42` | wypełnienie `revmap[]` (-1) w rekordzie **vehicletype** (`0x511310`, stride `0x1DC`), tablica `+0x78` → 66 wpisów | nietknięty |
-| `0x415443` | `push 0x42` | wypełnienie `revmap[]` (-1) w rekordzie **house_type** (`0x5113A0`, stride `0x624`), tablica `+0x37C` → 66 wpisów | nietknięty |
-| `0x415849` | `mov [esi+eax*4+0x4D8], ecx` | zapis `prodmap[good] = indeks produkcji`; indeks 66 → `+0x5E0` (kolizja z flagą) | nietknięty |
-| `0x412B98` | `cmp ecx,0x37` / `jle` | rejestracja landscape type'ów: pętla po `good_types` (`0x511420`, stride `0xD0`) → dobra **0..55** | nietknięty |
-| `0x415149` | `cmp eax,0x37` / `jg` | parser `logicgood`: flaga „dopuszczone dobro" w rekordzie **pojazdu** (`esi+0x2C`) → dobra **1..55** | nietknięty (obchód: hook `0x44B9BD`) |
-| `0x433E13` | `push 0x42` | bilans stanów: 66 iteracji po `unit+0x328` (liczniki produkcji) | nietknięty |
-| `0x433E36` | `push 0x42` | 66 iteracji po `unit+0x430` (liczniki zużycia) | nietknięty |
+| `0x414F19` | `push 0x42` | wypełnienie `revmap[]` (-1) w rekordzie **vehicletype** (`0x511310`, stride `0x1DC`), tablica `+0x78` → 66 wpisów | nietknięty (S2) |
+| `0x415443` | `push 0x42` | wypełnienie `revmap[]` (-1) w rekordzie **house_type** (`0x5113A0`, stride `0x624`), tablica `+0x37C` → 66 wpisów | **S1: `0x7F` (127)** |
+| `0x41544F` | `rep stosd` | to samo wypełnianie (dwordy) | **S1: `rep stosb` (bajty)** |
+| `0x41575F` | `cmp [esi+0x60],0x43` | liczba wpisów `logicstock` (67 → ostatni pisałby w `revmap`) | **S1: `0x42` (przywrócone)** |
+| `0x41578E` | `cmp edi,0x43` | indeks dobra w `logicstock` (maks 67) | **S1: `0x7E` (maks 126)** |
+| `0x4157B1` | `mov [esi+edi*4+0x37C], eax` | zapis `revmap[good] = slot` (indeks 66 → `+0x484`) | **S1: zapis bajtowy `al`** |
+| `0x415849` | `mov [esi+eax*4+0x4D8], ecx` | zapis `prodmap[good] = indeks produkcji`; indeks 66 → `+0x5E0` (kolizja z flagą) | **S1: zapis bajtowy `cl`** |
+| `0x41CA21`, `0x41CA65` | `mov eax,[base+idx*4+0x37C]` | odczyt `revmap` (flagi slotu budynku / zapytanie o dobro) | **S1: `call` do stuba `movsx`** |
+| `0x431F4A` | `mov eax,[base+idx*4+0x37C]` | odczyt `revmap` w bramce `FUN_00431F37` | **S1: `call` do stuba `movsx`** |
+| `0x412B98` | `cmp ecx,0x37` / `jle` | rejestracja landscape type'ów: pętla po `good_types` (`0x511420`, stride `0xD0`) → dobra **0..55** | nietknięty (S4) |
+| `0x415149` | `cmp eax,0x37` / `jg` | parser `logicgood`: flaga „dopuszczone dobro" w rekordzie **pojazdu** (`esi+0x2C`) → dobra **1..55** | nietknięty (S2) |
+| `0x4AA443` | `cmp [ebp-8],0x62` | pętla po grupach tabeli dóbr handlowych (`.rdata` `0x4F6590`, 7 × 14 = 98 miejsc, dobra 1..55) | nietknięty (S2) |
+| `0x4AA4AB` | `cmp edi,0x37` | pętla po flagach `vehicletype+0x2C` (dobra 1..55) | nietknięty (S2) |
+| `0x433E13` | `push 0x42` | bilans stanów: 66 iteracji po `unit+0x328` (liczniki produkcji) | nietknięty (S3) |
+| `0x433E36` | `push 0x42` | 66 iteracji po `unit+0x430` (liczniki zużycia) | nietknięty (S3) |
 | `0x438B95` | `push 0x42` | tablica 66 wpisów w rekordzie budynku (`esi+1`) | nietknięty |
 | `0x4568DF`, `0x456908` | `push 0x42` | pętla po 66 wpisach tablicy (krok `0x50`) w strukturze jednostki | nietknięty |
 | `0x456D18` | `push 0x42` | 66 wpisów listy dóbr jednostki (krok 8 B) | nietknięty |
 | `0x457486` | `push 0x42` | 66 wpisów flag dóbr (krok 8 B) | nietknięty |
-| `0x467939` | `cmp [ebp-8],0x37` / `jle` | **AI tragarza (druga funkcja)**: pętla 0..55 | nietknięty |
+| `0x467939` | `cmp [ebp-8],0x37` / `jle` | **AI tragarza (druga funkcja)**: pętla 0..55 | nietknięty (S4) |
 
 > **Uwaga do planu Phase 2:** stary plan wskazywał „Carrier AI `0x467617`". W obecnym obrazie
 > pętla `0x37` w AI tragarza jest pod **`0x467939`**; `0x467608` to *inna* pętla (już zpatchowana
@@ -163,7 +248,8 @@ Kolejność (każdy krok z osobnym testem; **nie robić wszystkiego naraz**):
 |---|---|---|
 | P1 | audyt: skrypt `.ai\scripts\audit_good_bounds.py` po każdym patchu | lista trafień 0x42/0x37/0x38 maleje, każde zmienione miejsce opisane w tym dokumencie |
 | P2 | `unit+0x21C` 66 → 127 dwordów (+ przesunięcie `+0x328`, `+0x430` i wszystkich pól za nimi) | `stan[good]` dla 67..126 nie wchodzi w sąsiednie pola; **zmiana layoutu → stare save'y niekompatybilne** |
-| P3 | `house_type+0x37C` `revmap[]` 66 → 127 (+ `logicproduction` przesunięty) | `revmap[126]` nie wchodzi w `logicproduction`; strażnik `hook_gate_431f37` aktualizowany (`REVMAP_COUNT`) |
+| P3 | ~~`house_type+0x37C` `revmap[]` 66 → 127~~ | **ZROBIONE 24.11 (S1)** — mapa bajtowa 127 bez zmiany layoutu; `prodmap` też bajtowa; kryterium: brak kolizji z `+0x484`/`+0x5E0` + test w grze |
+| P3b | `vehicletype`: trzy tablice per-dobro (`+0x2C`, `+0x78`, `+0x184`) + tabela dóbr handlowych w `.rdata` | dobra 67..126 widoczne dla pojazdu; `logicgood` przyjmuje 67; pętla `0x37`/`0x62` podniesione |
 | P4 | granice `0x43` → `0x7F` (~44 wpisy) | audyt: 0 z 44 pozostało na `0x43` tam, gdzie trzeba `0x7F` |
 | P5 | pętle `0x37` → `0x7F` (`0x412B98`, `0x415149`, `0x467939`, kategoria `0x45CB72`/`0x45CC7B`) | krajobraz dobra 67 rejestrowany; `logicgood` pojazdu akceptuje 67; AI tragarza widzi 67..126 |
 | P6 | tablica kandydatów `0x45FC5A` (2 × 66 → 2 × 127 dword na stosie) + guard | brak nadpisania `array2[0]` / pola `+0x214` (guard `0x0005FD04` zmienić świadomie) |
@@ -198,6 +284,8 @@ w `house_type` (`revmap` i pominięte wcześniej `prodmap`), lista zapasów 66 s
 | `python .ai\scripts\report_goods_pool.py` | stan puli dóbr w `goodtypes.ini` + `houses.ini` (duplikaty, luki, max indeks) |
 | `python .ai\scripts\verify_patch_5fd14.py` | statyczna kontrola patcha `0x5FD14` w binarce (przed/po, kolizje) |
 | `python .ai\scripts\check_hq55.py` | weryfikacja transportu węgla w logu (`logs/cnmod_hook.log`, ostatnia sesja) |
+| `python .ai\scripts\gen_phase2_s1.py` | generator patchy S1 (13 wpisów) + kontrola bajtów względem surowego EXE + skan wskaźników na code cave; `--write` wstawia blok do `patches_ext.h`, `--verify` nakłada tabelę i sprawdza disasm |
+| `python .ai\scripts\test_phase2_s1_layout.py` | test układu `house_type` po S1: symuluje parser (`logicstock`/`logicproduction`) na rekordzie `0x624` i sprawdza brak kolizji pól |
 
 ---
 
@@ -205,9 +293,14 @@ w `house_type` (`revmap` i pominięte wcześniej `prodmap`), lista zapasów 66 s
 
 1. `0x7F` dla dóbr — zakazane do czasu zrobienia i przetestowania Phase 2.
 2. `0x0005FD04` (guard `0x42`) — nie ruszać bez powiększenia tablic `0x45FC5A`.
-3. `revmap[]` ma 66 wpisów — pilnuje tego strażnik `hook_gate_431f37`; nie usuwać.
+3. `revmap[]` w `house_type` — od 24.11 **127 wpisów jako mapa bajtowa** (`+0x37C`);
+   strażnik `hook_gate_431f37` nadal istnieje (nie usuwać) — przy dobrach ≥ 66 robi
+   uniwersalny skan `logicstock`, co jest teraz redundantne, ale bezpieczne.
 4. `jobDefaultGood 56 66` — nie zmieniać na `5`.
 5. Każda zmiana granicy = wpis w `etapa_gen/patches_ext.h` + test w grze + wpis w tym dokumencie.
+6. **Blok `PHASE2-S1` w `patches_ext.h` jest ręczny** — generator `gen_engine_ext.py`
+   go nie zawiera; regeneracja tabeli wymaga ponownego `--write` skryptu
+   `gen_phase2_s1.py` (to samo dotyczy ręcznych wpisów z 23.11, np. `0x0005FD14`).
 
 ---
 

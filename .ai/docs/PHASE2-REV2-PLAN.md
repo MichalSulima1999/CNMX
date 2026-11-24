@@ -4,10 +4,13 @@ Dokument zastępuje w zakresie technicznym starszy `PHASE2-LIMIT-EXPANSION-PLAN.
 (z 11.11.2026). Stary plan **pomijał dwie rzeczy** i podawał jeden błędny adres — dowody
 niżej. Stan granic i warstwy limitu: `LIMIT-DOBR.md`.
 
-**Status: żadna zmiana layoutu nie została jeszcze wykonana ani nigdy wcześniej nie była
-próbowana.** W `etapa_gen/` nie ma ani jednego wpisu dotykającego `0xC58`, `0x624` czy
-`0x1DC` (sprawdzone skryptem `phase2_stride_forms.py`); warianty `patches_rec_grow*.h`
-i `patches_ext_stride_*.h` dotyczą rekordu plemienia i elementu aktora, nie tych rekordów.
+**Status (24.11.2026): etap S1 WDROŻONY** — 13 patchy w `etapa_gen/patches_ext.h` (773 → 786),
+`EtapC.dll` przebudowany. Zmiana layoutu (stride, rozmiar rekordu) **nie została wykonana ani
+nigdy wcześniej nie była próbowana**: w `etapa_gen/` nie ma ani jednego wpisu dotykającego
+`0xC58`, `0x624` czy `0x1DC` (sprawdzone skryptem `phase2_stride_forms.py`); warianty
+`patches_rec_grow*.h` i `patches_ext_stride_*.h` dotyczą rekordu plemienia i elementu
+aktora. S1 poszedł inną drogą: **mapa bajtowa w miejscu** + code cave, bez zmiany stride'u.
+S2 (`vehicletype`) okazał się 3× droższy niż zakładano — patrz `LIMIT-DOBR.md` §3b.
 
 ---
 
@@ -111,10 +114,13 @@ i od razu usuwa kolizję z `+0x5E0`. To najtańszy sensowny pierwszy patch całe
 | **B. mapa bajtowa** | revmap 127 bajtów w miejscu (`+0x37C…+0x3FA`), odczyty przez stub `movsx` | 6 + infrastruktura code cave | zero zmian layoutu i stride; zero ryzyka dla save/load | potrzebny mechanizm code cave w EtapC (dziś nie istnieje) |
 | **C. tabela boczna** | revmap w pamięci DLL, adresowana `htype` | 6 + wyliczanie indeksu htype | jak B | wyliczanie indeksu z pointera rekordu (dzielenie przez `0x624`) = nowa logika w asemblerze |
 
-**Rekomendacja: A dla `house_type` i `vehicletype` (etap 1), B tylko jeśli A okaże się
-za wolna/niebezpieczna.** A nie wymaga nowych mechanizmów, a `house_type` i `vehicletype`
-to dane typów parsowane z INI przy każdym wczytaniu — **nie ma ich w zapisie gry**, więc
-etap 1 nie może zepsuć save'ów.
+**Rekomendacja (wdrożona 24.11 w etapie S1): wariant B dla `house_type` — mapa bajtowa
+w miejscu + stub `movsx` w code cave `.text`.** Wariant A (przeniesienie do ogona rekordu)
+okazałby się droższy: `house_type` ma 57 odwołań do stride'u `0x624` **plus wielokrotności**
+(`0x1890` = 4×, `0x2AFC`/`0x3120`/`0x3744` = 7×/8×/9×, `0x30BDC` = 127× alokacja) — zmiana
+stride'u ciągnie za sobą ~74 podmiany. Wariant B **nie rusza layoutu i stride'u**, więc
+nie dotyka zapisów gry. Dla `vehicletype` wariant B **nie wystarczy** (trzy tablice
+per-dobro, rekord pełny) — patrz `LIMIT-DOBR.md` §3b.
 
 ---
 
@@ -137,13 +143,17 @@ corruption — Średnie ryzyko" bez dowodu).
 
 | etap | zakres | kryterium odbioru | ryzyko save |
 |---|---|---|---|
-| **S1** | `house_type`: revmap → ogon (127), stride `0x624 → 0x820`, alokacja; `prodmap` → mapa bajtowa w miejscu | po patchach: audyt `phase2_inventory.py` pokazuje nowe offsety, `cmp [esi+0x60],0x43` bez zmian, brak kolizji `revmap[66]`→`+0x484`; w grze: węgiel 66 działa jak dotąd, brak `crash.txt` | **nie** (dane typów z INI) |
-| **S2** | `vehicletype`: revmap → ogon (127), stride `0x1DC → 0x3D8` (po triage 73 odwołań) | pojazd akceptuje `logicgood 67`; panel ładunku nie krzaczy | **nie** |
-| **S3** | `unit`: `stan[]`/`prod[]`/`consume[]` → ogon (127 każda), stride `0xC58 → 0xF34` | jednostka przyjmuje dobro 67 do `stan[67]` bez wejścia w `prod[0]`; zapis+wczytanie nowego save'a | **tak** — wymaga decyzji |
+| **S1** ✅ 24.11 | `house_type`: `revmap` → mapa **bajtowa** 127 (`+0x37C`), `prodmap` → mapa bajtowa 127 (`+0x4D8`), limit `logicstock` `0x43`→`0x7E`, guard liczby wpisów → `0x42`, 3 odczyty przez code cave | **WDROŻONE**: 13 wpisów, generator `gen_phase2_s1.py` (kontrola bajtów + skan wskaźników), `--verify` = 13/13 punktów kontrolnych, test układu `test_phase2_s1_layout.py` = OK; do domknięcia: test w grze (węgiel 66 jak dotąd, brak `crash.txt`) | **nie** (dane typów z INI) |
+| **S2** ⛔ | `vehicletype`: **trzy** tablice per-dobro (`+0x2C` flagi, `+0x78` revmap, `+0x184` flagi) + statyczna tabela dóbr handlowych w `.rdata` (`0x4F6590`, 98 miejsc, dobra 1..55) + pętle `0x37`/`0x62` | pojazd akceptuje `logicgood 67`; panel ładunku nie krzaczy | **nie** |
+| **S3** | `unit`: `stan[]`/`prod[]`/`consume[]` → ogon (127 każda), stride `0xC58` → `0xF34` | jednostka przyjmuje dobro 67 do `stan[67]` bez wejścia w `prod[0]`; zapis+wczytanie nowego save'a | **tak** — wymaga decyzji |
 | **S4** | granice i pętle: `0x42/0x43 → 0x7F` tam, gdzie to indeks dobra; pętle `0x37` (`0x412B98`, `0x415149`, `0x467939`) po potwierdzeniu pojemności tabel | audyt: brak `0x43` w miejscach-indeksach; nowe dobro widoczne w AI, krajobrazie, panelach | nie |
 | **S5** | dane testowe: `goodtype type 67`, `logicstock 67` w magazynie, `logicproduction 67` w chatce | pełny łańcuch w logu: produkcja → `stockWrite` → transport → HQ; potem usunięcie danych testowych | — |
 
 Kolejność S1 → S2 → S3 jest wymuszona: S3 zmienia to, co najtrudniej cofnąć.
+**Uwaga 24.11 (po analizie S2):** S2 okazał się osobnym podsystemem (40–60 patchy),
+a **S3 (`unit`) blokuje transport dóbr 67..126 przez tragarzy** — bo `stan[good]` w
+`unit+0x21C` ma tylko 66 miejsc plus jedną dziurę (`+0x324`) przypadkowo obsłużoną
+przez dobro 66. Dobre 67 pisałoby już w `+0x328` (liczniki produkcji).
 
 ---
 
