@@ -44,12 +44,19 @@ liczniki w runtime nadal sięgają 66 (`0x43`). To najczęstsze nieporozumienie 
 | 1 | walidator `goodtypes` (`0x4159F1`) | 127 | **OK** (`0x42`→`0x7F`) | `Data/logic/goodtypes.ini` może mieć rekordy 0..126 |
 | 2 | walidatory `house_type` (`0x41542C`), `jobs_type` (`0x4163FA`) | 127 | **OK** (`0x7F`) | nie dotyczy dóbr, ale struktury są szerokie |
 | 3 | struktura rekordu plemienia | `NEW_STRIDE 0x7F`, `NEW_ELEM_SIZE 0xB2B0` | **OK** | tablice per-plemień przeniesione w ogon |
-| 4 | `revmap[]` w `house_type` (`+0x37C`) i `vehicletype` (`+0x37C`) | **66** | **limit** | `0x37C + 0x108 = 0x484` = `logicproduction` → indeks 66 wchodzi na licznik; omijane strażnikiem `hook_gate_431f37` |
+| 4 | `revmap[]` w `house_type` (`+0x37C`) i `vehicletype` (`+0x78`) | **66** | **limit** | `house`: `0x37C + 0x108 = 0x484` = licznik `logicproduction` → indeks 66 wchodzi na licznik; omijane strażnikiem `hook_gate_431f37`. `vehicle`: 66 wpisów wypełnianych w `0x414F24` |
+| 4b | `prodmap[]` w `house_type` (`+0x4D8`) | **66** | **limit (martwy)** | **tylko zapis** (`0x415849`), **zero odczytów**; indeks 66 trafia w `+0x5E0` (bajt flagi). Nie ma wypełniacza. Pominięte w starszym planie Phase 2 |
 | 5 | `unit+0x21C` `stan[good]` | **66** dwordów (0x108, do +0x324) | **limit** | dobro 67 → `+0x328` = licznik produkcji → kolizja |
 | 6 | `unit+0x328` (liczniki produkcji) i `unit+0x430` (liczniki zużycia) | **66** każdy | **limit** | pętle `0x433E13` / `0x433E36` |
 | 7 | granice indeksu dobra w runtime (`cmp …,0x42` → `0x43`) | **67** | **OK dla 1..66** | 44 wpisy jednobajtowe `0x43` w `patches_ext.h` |
 | 8 | pętle `0x37` (55) — rejestracja krajobrazu, parser `logicgood`, AI tragarza | **55** | **limit dla 56+** | patrz §5 |
 | 9 | tablica kandydatów w `0x45FC5A` (2 × 66 dword na stosie) | **66** | **limit** | guard `0x0005FD04` (`0x42`) — świadomie przywrócony 10.11 |
+
+> **Poprawka 24.11 (inwentarz P1):** lista zapasów `house_type` ma **66** slotów, nie 15:
+> wpisy 12 B od `+0x64` zajmują `+0x64…+0x37B` (66 × 12 = `0x318`, dokładnie do `revmap`),
+> ilości `+0x118` (66 × 4), frakcje `+0x220`. Parser (`0x41575C`) dopuszcza 67 wpisów
+> (`cmp [esi+0x60], 0x43`) — wpis 67 nadpisałby `revmap[0..2]`.
+> Szacunek kosztu powiększenia: `PHASE2-REV2-PLAN.md`.
 | 10 | `vehicletypes` `logicgood` (dopuszczone dobra w pojeździe) | **55** | obejście | hook `0x44B9BD` (licznik `logicgood`) |
 | 11 | format zapisu gry | layout 66 | **limit** | zmiana rozmiaru tablic = konflikt z istniejącymi save'ami |
 | 12 | dane (`houses.ini`, `goodtypes.ini`) | dowolne | **OK** | `logicstock`/`logicproduction` — brak limitu 66 w formacie |
@@ -65,8 +72,9 @@ W tabeli podany jest **adres bajtu natychmiastowej** (imm) — instrukcję zawsz
 
 | VA (imm) | instrukcja | co ogranicza | stan |
 |---|---|---|---|
-| `0x414F19` | `push 0x42` | wypełnienie `revmap[]` (-1) w rekordzie **vehicletype** (`0x511310`, stride `0x1DC`) → 66 wpisów | nietknięty |
-| `0x415443` | `push 0x42` | wypełnienie `revmap[]` (-1) w rekordzie **house_type** (`0x5113A0`, stride `0x624`) → 66 wpisów | nietknięty |
+| `0x414F19` | `push 0x42` | wypełnienie `revmap[]` (-1) w rekordzie **vehicletype** (`0x511310`, stride `0x1DC`), tablica `+0x78` → 66 wpisów | nietknięty |
+| `0x415443` | `push 0x42` | wypełnienie `revmap[]` (-1) w rekordzie **house_type** (`0x5113A0`, stride `0x624`), tablica `+0x37C` → 66 wpisów | nietknięty |
+| `0x415849` | `mov [esi+eax*4+0x4D8], ecx` | zapis `prodmap[good] = indeks produkcji`; indeks 66 → `+0x5E0` (kolizja z flagą) | nietknięty |
 | `0x412B98` | `cmp ecx,0x37` / `jle` | rejestracja landscape type'ów: pętla po `good_types` (`0x511420`, stride `0xD0`) → dobra **0..55** | nietknięty |
 | `0x415149` | `cmp eax,0x37` / `jg` | parser `logicgood`: flaga „dopuszczone dobro" w rekordzie **pojazdu** (`esi+0x2C`) → dobra **1..55** | nietknięty (obchód: hook `0x44B9BD`) |
 | `0x433E13` | `push 0x42` | bilans stanów: 66 iteracji po `unit+0x328` (liczniki produkcji) | nietknięty |
@@ -171,6 +179,11 @@ dane testowe i je usunąć).
 Pełny starszy plan: `PHASE2-LIMIT-EXPANSION-PLAN.md` (uwaga: zawiera **błędny adres**
 AI tragarza — poprawiony w §4 tego dokumentu).
 
+**Plan aktualny (24.11.2026): [`PHASE2-REV2-PLAN.md`](PHASE2-REV2-PLAN.md)** — po inwentarzu
+P1: twarde liczby odwołań (unit stride `0xC58` = 449, house `0x624` = 57), dwie mapy
+w `house_type` (`revmap` i pominięte wcześniej `prodmap`), lista zapasów 66 slotów
+(nie 15), warianty rozszerzenia z kosztem oraz etapy S1–S5 z kryteriami odbioru.
+
 ---
 
 ## 8. Narzędzia
@@ -178,6 +191,10 @@ AI tragarza — poprawiony w §4 tego dokumentu).
 | skrypt | co robi |
 |---|---|
 | `python .ai\scripts\audit_good_bounds.py` | audyt granic w `.text` po nałożeniu patchów: `0x42`/`0x43`/`0x37`/`0x38`, ile zpatchowanych; `--list` = lista, `--context` = 8 instrukcji kontekstu |
+| `python .ai\scripts\phase2_inventory.py --samples` | inwentarz Phase 2: displacementy pól rekordów (`unit`, `house_type`) + stałe rozmiarów (`0xC58`, `0x624`, …) |
+| `python .ai\scripts\phase2_maps.py` | mapy `good→indeks`: wypełniacze `push N`+`rep stos(d/b)`, odczyty/zapisy z rejestrem indeksu |
+| `python .ai\scripts\phase2_imm_scan.py` | kompletność: czy tablice są adresowane przez `add reg, imm` |
+| `python .ai\scripts\phase2_stride_forms.py` | formy odwołań do stałych rozmiaru rekordu (`imul/add/push/mov/cmp`) — triage fałszywych trafień |
 | `python .ai\scripts\report_goods_pool.py` | stan puli dóbr w `goodtypes.ini` + `houses.ini` (duplikaty, luki, max indeks) |
 | `python .ai\scripts\verify_patch_5fd14.py` | statyczna kontrola patcha `0x5FD14` w binarce (przed/po, kolizje) |
 | `python .ai\scripts\check_hq55.py` | weryfikacja transportu węgla w logu (`logs/cnmod_hook.log`, ostatnia sesja) |
