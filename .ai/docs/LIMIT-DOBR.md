@@ -48,19 +48,25 @@ liczniki w runtime nadal sięgają 66 (`0x43`). To najczęstsze nieporozumienie 
 | 4 | `revmap[]` w `house_type` (`+0x37C`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1)** | wypełnianie 127 × `0xFF`, zapis `al`, 3 odczyty przez stub `movsx` w code cave (`0x4F21D0`/`0x4F21E0`) |
 | 4b | `prodmap[]` w `house_type` (`+0x4D8`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1)** | tylko zapis (`0x415849`), zero odczytów — zmiana na bajt znosi kolizję z `+0x5E0` |
 | 4c | `revmap[]` w `vehicletype` (`+0x78`) + flagi `+0x2C` + flagi `+0x184` | **66** / **55** / **55** | **limit** | trzy tablice per-dobro, rekord `0x1DC` pełny → wymaga powiększenia rekordu; patrz §3b |
-| 5 | `unit+0x21C` `stan[good]` | **66** dwordów (0x108, do +0x324) | **limit** | dobro 66 → dziura `+0x324` (0 odwołań) — przypadek; dobro 67 → `+0x328` = licznik produkcji → kolizja |
-| 6 | `unit+0x328` (liczniki produkcji) i `unit+0x430` (liczniki zużycia) | **66** każdy | **limit** | pętle `0x433E13` / `0x433E36` |
+| 5 | `unit+0x21C` `stan[good]` | **67** dwordów (`+0x21C..+0x327`) | **limit** | slot 0 nieużywany, 1..66 zajęte — **dobro 66 zajmuje `+0x324`** (stara „dziura" już zużyta); dobro 67 → `+0x328` (wolne, ale dalej `+0x368` zajęte). `stan[]` to **status UI**, nie ścieżka transportu — patrz `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` §5/§6 |
+| 6 | **budynek-instancja** (`pBld`, stride `0x7E0`): `+0x118`, `+0x328`, `+0x430` | **66** każdy | **limit** | **korekta 25.11:** to nie są pola `unit` (audyt §4). Pętle `0x433E13`/`0x433E36` działają na rekordzie budynku (`[esi+0x14]` = typ budynku) |
 | 7 | granice indeksu dobra w runtime (`cmp …,0x42` → `0x43`) | **67** | **OK dla 1..66** | 44 wpisy jednobajtowe `0x43` w `patches_ext.h` |
 | 8 | pętle `0x37` (55) — rejestracja krajobrazu, parser `logicgood`, AI tragarza | **55** | **limit dla 56+** | patrz §5 |
-| 9 | tablica kandydatów w `0x45FC5A` (2 × 66 dword na stosie) | **66** | **limit** | guard `0x0005FD04` (`0x42`) — świadomie przywrócony 10.11 |
+| 9 | pętla planisty `0x45FC5A`: rekordy dóbr `[0x511420] + good*0xD0` (do `0x35A0` = 66·0xD0) → 2 × 66 dwordów na stosie | **66** | **limit transportu 67+** | guard `0x0005FD04` (`0x42`) — świadomie przywrócony 10.11. Audyt 25.11: **to ten limit blokuje transport dóbr 67+**, nie `unit+0x21C` |
 
 > **Poprawka 24.11 (inwentarz P1 + etap S1):** lista zapasów `house_type` ma **66** slotów,
 > nie 15: wpisy 12 B od `+0x64` zajmują `+0x64…+0x37B` (66 × 12 = `0x318`, dokładnie do
-> `revmap`), ilości `+0x118` (66 × 4), frakcje `+0x220`. Parser (`0x41575C`) dopuszczał
+> `revmap`). Parser (`0x41575C`) dopuszczał
 > **67** wpisów (`cmp [esi+0x60], 0x43`) — wpis 67 nadpisywałby `revmap[0..2]`.
 > **S1 przywróciło tu `0x42`** (66 wpisów = 0..65, ostatni kończy się na `+0x37B`,
 > zero kolizji). Dane mają max **50** wpisów na blok, więc nic nie tracimy.
 > Szacunek kosztu powiększenia: `PHASE2-REV2-PLAN.md`.
+>
+> **Korekta 25.11:** wcześniejsza wersja tej notatki wymieniała w `house_type` pola
+> „ilości `+0x118` (66 × 4), frakcje `+0x220`" — to **nie są pola `house_type`**: przy
+> wpisach 12 B od `+0x64` obszar `+0x118` leży *wewnątrz* tabeli wpisów (slot 15),
+> a `+0x118`/`+0x220`/`+0x328`/`+0x430` występują w **rekordzie budynku** (`pBld`,
+> stride `0x7E0`). Szczegóły: `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` §4.
 
 ---
 

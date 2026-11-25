@@ -145,15 +145,20 @@ corruption — Średnie ryzyko" bez dowodu).
 |---|---|---|---|
 | **S1** ✅ 24.11 | `house_type`: `revmap` → mapa **bajtowa** 127 (`+0x37C`), `prodmap` → mapa bajtowa 127 (`+0x4D8`), limit `logicstock` `0x43`→`0x7E`, guard liczby wpisów → `0x42`, 3 odczyty przez code cave | **WDROŻONE**: 13 wpisów, generator `gen_phase2_s1.py` (kontrola bajtów + skan wskaźników), `--verify` = 13/13 punktów kontrolnych, test układu `test_phase2_s1_layout.py` = OK; do domknięcia: test w grze (węgiel 66 jak dotąd, brak `crash.txt`) | **nie** (dane typów z INI) |
 | **S2** ⛔ | `vehicletype`: **trzy** tablice per-dobro (`+0x2C` flagi, `+0x78` revmap, `+0x184` flagi) + statyczna tabela dóbr handlowych w `.rdata` (`0x4F6590`, 98 miejsc, dobra 1..55) + pętle `0x37`/`0x62` | pojazd akceptuje `logicgood 67`; panel ładunku nie krzaczy | **nie** |
-| **S3** | `unit`: `stan[]`/`prod[]`/`consume[]` → ogon (127 każda), stride `0xC58` → `0xF34` | jednostka przyjmuje dobro 67 do `stan[67]` bez wejścia w `prod[0]`; zapis+wczytanie nowego save'a | **tak** — wymaga decyzji |
+| **S3** 🟡 25.11 (audyt) | `unit`: **tylko** `stan[]` (`+0x21C`, 67 dwordów; `prod[]`/`consume[]` to **pola budynku**, nie `unit` — patrz §6) | jednostka przyjmuje dobro 67 do `stan[67]`; zapis+wczytanie zapisu | **nie dotyczy transportu** — `stan[]` to status UI. Wariant A (stride `0xC58`→`0xF34`) **odrzucony**: 450 miejsc + stare zapisy niekompatybilne. Wariant B (bajty w ogonie `+0xB8C`, bez zmiany stride) — tani, save-safe, do decyzji. Raport: `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` |
 | **S4** | granice i pętle: `0x42/0x43 → 0x7F` tam, gdzie to indeks dobra; pętle `0x37` (`0x412B98`, `0x415149`, `0x467939`) po potwierdzeniu pojemności tabel | audyt: brak `0x43` w miejscach-indeksach; nowe dobro widoczne w AI, krajobrazie, panelach | nie |
 | **S5** | dane testowe: `goodtype type 67`, `logicstock 67` w magazynie, `logicproduction 67` w chatce | pełny łańcuch w logu: produkcja → `stockWrite` → transport → HQ; potem usunięcie danych testowych | — |
 
 Kolejność S1 → S2 → S3 jest wymuszona: S3 zmienia to, co najtrudniej cofnąć.
-**Uwaga 24.11 (po analizie S2):** S2 okazał się osobnym podsystemem (40–60 patchy),
-a **S3 (`unit`) blokuje transport dóbr 67..126 przez tragarzy** — bo `stan[good]` w
-`unit+0x21C` ma tylko 66 miejsc plus jedną dziurę (`+0x324`) przypadkowo obsłużoną
-przez dobro 66. Dobre 67 pisałoby już w `+0x328` (liczniki produkcji).
+**Uwaga 24.11 (po analizie S2):** S2 okazał się osobnym podsystemem (40–60 patchy).
+
+**Korekta 25.11 (audyt formatu zapisu):** wcześniejsza wersja tego akapitu twierdziła,
+że „S3 (`unit`) blokuje transport dóbr 67..126 przez tragarzy" — to **nieprawda**.
+`stan[]` (`unit+0x21C`) to status UI panelu „Praca"; w ścieżce transportu nie ma ani
+jednego odwołania do niego. Pola `+0x328`/`+0x430` z tego akapitu to **tablice budynku**
+(`pBld`, stride `0x7E0`), nie `unit`. Transport dóbr 67+ blokuje pętla planisty `0x45FC5A`
+(66 rekordów dóbr `[0x511420]`, 2 × 66 dwordów na stosie, guard `0x0005FD04`).
+Pełny dowód: `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` §4–§6.
 
 ---
 
