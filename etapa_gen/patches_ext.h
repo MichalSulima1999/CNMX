@@ -1036,6 +1036,15 @@ static const Patch PATCHES[] = {
     { 0x00F21E0, 0, 8, { 0x0F, 0xBE, 0x84, 0x11, 0x7C, 0x03, 0x00, 0x00 }, "S1 stub B: movsx eax, byte [ecx+edx+0x37C]" },
     { 0x00F21E8, 0, 1, { 0xC3, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S1 stub B: ret" },
 /* === KONIEC PHASE2-S1 === */
+/* === PHASE2-S1b: naprawa odczytu dobr specjalnych 18..22 w FUN_00431F37 ===
+   revmap[] (house_type +0x37C) jest od S1 mapa BAJTOWA 127, wiec stare
+   offsety dword +0x3BC/+0x3C0 (= revmap[16]/[17]) trzeba czytac jako
+   bajty +0x38C/+0x38D. Bez tego dobro 18..22 dostaje slot 0xFF31FFFF. */
+    { 0x0031F6F, 0, 6, { 0xE8, 0x7C, 0x02, 0x0C, 0x00, 0x90, 0x00, 0x00 }, "FUN_00431F37 dobro 20 (0x14): revmap[17] dword -> bajt +0x38D przez stub (cel 0x4F21F0)" },
+    { 0x0031F77, 0, 6, { 0xE8, 0x7C, 0x02, 0x0C, 0x00, 0x90, 0x00, 0x00 }, "FUN_00431F37 dobra 18/19/21/22: revmap[16] dword -> bajt +0x38C przez stub (cel 0x4F21F8)" },
+    { 0x00F21F0, 0, 8, { 0x0F, 0xBE, 0x81, 0x8D, 0x03, 0x00, 0x00, 0xC3 }, "S1b stub C: movsx eax, byte [ecx+0x38D] (revmap[17]) + ret" },
+    { 0x00F21F8, 0, 8, { 0x0F, 0xBE, 0x81, 0x8C, 0x03, 0x00, 0x00, 0xC3 }, "S1b stub D: movsx eax, byte [ecx+0x38C] (revmap[16]) + ret" },
+/* === KONIEC PHASE2-S1b === */
 }; // === SPRITE RENDERER BOUND CHECK REMOVED ===
        // WARN (2026-10-30): FUN_0042f798 jb->jmp patch removed - replaced by
        // EtapC data patch 0x0015EB2 which extends FUN_00415e8a loop to cover

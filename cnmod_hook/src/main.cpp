@@ -156,7 +156,7 @@ static const size_t    OFF_PLIST_JOB   = 0x6928;     // + job*0x400; count @+4, 
 static const uint32_t  OFF_STOCK_CNT   = 0x118;      // stock_count[] w budynku
 static const uint32_t  OFF_STOCK_LIST  = 0x60;       // house_type: licznik wpisow logicstock
 static const uint32_t  STOCK_ENTRY_SIZE= 0x0C;       // wpis logicstock: {good, qty, flag}
-static const uint32_t  OFF_REV_MAP     = 0x37C;      // stock_revmap[] w house_type (good<122 = bezp. w rekordzie)
+static const uint32_t  OFF_REV_MAP     = 0x37C;      // stock_revmap[] w house_type (S1: mapa BAJTOWA 127)
 static const uintptr_t VA_PJOBS        = 0x511180;   // [0x511180] = tablica rekordow jobow
 static const size_t    STRIDE_JOB      = 0x88;       // rekord joba
 static const uint32_t  OFF_JOB_ALLOW   = 0x24;       // +0x24..+0x87: 100 bajtow = dozwolone actionId
@@ -292,6 +292,9 @@ static bool           g_modGoodsLoaded = false;
 // revmap[] w house_type ma DOKLADNIE 66 wpisow (0..65). Dobra >= 66 wymagaja
 // uniwersalnego skanu logicstock w hook_gate_431f37 - to stala silnika, nie moda.
 static const uint32_t REVMAP_COUNT = 66;
+// Od etapu S1 (24.11) revmap[] jest mapa BAJTOWA 127 wpisow: indeks = dobro
+// 0..126, wartosc 0..125 = slot logicstock, 0xFF = brak wpisu.
+static const uint32_t REVMAP_BYTES = 127;
 
 static void AddModdedGood(const ModdedGood& g)
 {
@@ -870,9 +873,9 @@ static int32_t __fastcall hook_gate_4316f3(void* self, void* edx, int32_t good, 
 // 431DDF loguje: smolarnie (htype 57, KAŻDE dobro), good 66 z dowolnego
 // budynku (dostawa do magazynu = U3) + probke piekarni/mlyna (htype 13/14)
 // jako wzorzec dzialania vanilla.
-// slotR = surowy odczyt revmap[good] (+0x37C+good*4; do good=121 w granicach
-// rekordu). Dla towarow specjalnych 18-22 gdy surowy == -1 oryginal 431F37
-// zwraca +0x3BC/+0x3C0 - prawdziwy slot widac wtedy w logu [g431CED].
+// slotR = revmap[good] czytane jako BAJT (S1: mapa bajtowa 127, 0xFF = brak).
+// Dla towarow specjalnych 18-22 oryginal 431F37 czyta revmap[16]/[17] przez
+// stuby S1b - prawdziwy slot widac wtedy w logu [g431CED].
 static uint64_t g_nG431CED = 0, g_nG431F37 = 0;
 static uint32_t g_smpCED1314 = 0, g_smpCED79 = 0, g_smpDDF1314 = 0;
 
@@ -890,8 +893,11 @@ static int32_t __fastcall hook_gate_431ddf(void* self, void* edx, int32_t good)
         int32_t  stock = -1;
         uint32_t field0 = 0, mult = 1, req = 0;
         char* rec = house_rec(htype);
-        if (rec && good >= 0 && good < 122) {
-            slotR = *(uint32_t*)(rec + OFF_REV_MAP + (size_t)good * 4);
+        if (rec && good >= 0 && good < (int32_t)REVMAP_BYTES) {
+            // 2026-11-26 (S1): revmap[] jest mapa BAJTOWA 127 wpisow, 0xFF = brak.
+            // Stary odczyt dword (+0x37C+good*4) po S1 zwracal smieci z 4 bajtow.
+            int32_t sByte = (int32_t)(int8_t)rec[OFF_REV_MAP + (size_t)good];
+            slotR = (sByte < 0) ? 0xFFFFFFFFu : (uint32_t)sByte;
             if (slotR < 122)
                 stock = (int32_t)*(uint32_t*)((char*)self + OFF_STOCK_CNT + (size_t)slotR * 4);
             // 2026-11-18 (H4): dokladna wartosc wymagana - WOLAMY oryginal

@@ -1,9 +1,10 @@
-# LIMIT DÓBR — stan na 24.11.2026 i plan powiększenia
+# LIMIT DÓBR — stan na 26.11.2026 i plan powiększenia
 
 Dokument referencyjny: **ile surowców (dóbr) może obsłużyć silnik CNMX, co dokładnie to
 ogranicza i co trzeba zmienić, jeśli kiedyś trzeba będzie dodać dobro 67+**.
-Aktualizowany przy każdej zmianie granic. Powiązany handoff: `HANDOFF-2026-11-24-PHASE2-S1-REVMAP-BAJTOWA.md`
-(etap S1 Phase 2: `house_type` obsługuje dóbra 0..126 w `revmap`/`prodmap`).
+Aktualizowany przy każdej zmianie granic. Powiązane handoffy: `HANDOFF-2026-11-24-PHASE2-S1-REVMAP-BAJTOWA.md`
+(etap S1: `house_type` 0..126), `HANDOFF-2026-11-26-S1B-NAPRAWA-CRASHU.md` (S1b: naprawa crashu
+`0x431D20` — dobra specjalne 18..22).
 
 ---
 
@@ -45,7 +46,7 @@ liczniki w runtime nadal sięgają 66 (`0x43`). To najczęstsze nieporozumienie 
 | 1 | walidator `goodtypes` (`0x4159F1`) | 127 | **OK** (`0x42`→`0x7F`) | `Data/logic/goodtypes.ini` może mieć rekordy 0..126 |
 | 2 | walidatory `house_type` (`0x41542C`), `jobs_type` (`0x4163FA`) | 127 | **OK** (`0x7F`) | nie dotyczy dóbr, ale struktury są szerokie |
 | 3 | struktura rekordu plemienia | `NEW_STRIDE 0x7F`, `NEW_ELEM_SIZE 0xB2B0` | **OK** | tablice per-plemień przeniesione w ogon |
-| 4 | `revmap[]` w `house_type` (`+0x37C`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1)** | wypełnianie 127 × `0xFF`, zapis `al`, 3 odczyty przez stub `movsx` w code cave (`0x4F21D0`/`0x4F21E0`) |
+| 4 | `revmap[]` w `house_type` (`+0x37C`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1), poprawione 26.11 (S1b)** | wypełnianie 127 × `0xFF`, zapis `al`, 3 odczyty przez stub `movsx` w code cave (`0x4F21D0`/`0x4F21E0`); 2 hardkodowane odczyty dóbr specjalnych 18..22 przez stuby `0x4F21F0`/`0x4F21F8` (S1b) |
 | 4b | `prodmap[]` w `house_type` (`+0x4D8`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1)** | tylko zapis (`0x415849`), zero odczytów — zmiana na bajt znosi kolizję z `+0x5E0` |
 | 4c | `revmap[]` w `vehicletype` (`+0x78`) + flagi `+0x2C` + flagi `+0x184` | **66** / **55** / **55** | **limit** | trzy tablice per-dobro, rekord `0x1DC` pełny → wymaga powiększenia rekordu; patrz §3b |
 | 5 | `unit+0x21C` `stan[good]` | **67** dwordów (`+0x21C..+0x327`) | **limit** | slot 0 nieużywany, 1..66 zajęte — **dobro 66 zajmuje `+0x324`** (stara „dziura" już zużyta); dobro 67 → `+0x328` (wolne, ale dalej `+0x368` zajęte). `stan[]` to **status UI**, nie ścieżka transportu — patrz `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` §5/§6 |
@@ -105,10 +106,49 @@ odczytu identyczna z `mov` dwordowym (`0xFF` → `-1`).
 wolne `+0x557…+0x5DF`, flagi `+0x5E0…`. **Zero kolizji** — sprawdzone testem
 `.ai/scripts/test_phase2_s1_layout.py`.
 
-**Kryteria odbioru (do wykonania w grze):** węgiel 66 działa jak dotąd (produkcja →
-`stockWrite` → transport → HQ), brak `logs/crash.txt`, brak zmian w `cnmod_hook.dll`
-(hook `hook_gate_431f37` nadal skanuje `logicstock` dla dobr ≥ 66 — to teraz zbędna,
-ale nieszkodliwa siatka).
+### 3a.1. Defekt S1 wykryty w grze (26.11.2026) i naprawa **S1b**
+
+**Objaw:** crash przy starcie/wczytaniu — `code=0xC0000005`, `EIP=0x00431D20`
+(`mov eax,[ecx+eax*4+0x68]` w `FUN_00431CED`), AV READ @ `0x00B2D998`,
+argument na stosie `0xFF31FFFF` (`logs/crash.txt`).
+
+**Przyczyna (dowód z disasm):** `FUN_00431F37` dla dóbr specjalnych **18..22** ma
+**hardkodowane odczyty dword** starego `revmap`:
+`0x431F77  mov eax,[ecx+0x3BC]` (= `revmap[16]`) i `0x431F6F mov eax,[ecx+0x3C0]`
+(= `revmap[17]`). Po S1 `+0x3BC` to bajty `revmap[64..67]` = `FF FF 31 FF`
+(`revmap[66]=0x31=49`, potwierdzone logiem `[g431F37] good=66 -> slot=49`), więc
+dword = **`0xFF31FFFF`** i wędruje jako slot do `0x431CED` → odczyt poza tablicą.
+Skan 331 316 instrukcji (`.ai/tmp/scan_revmap.py`) potwierdził, że **to jedyne**
+pozostałe dwordowe odczyty `revmap`; wszystkie indeksowane są już na stubach S1.
+
+**Naprawa (S1b, 26.11):** `revmap[16]` = bajt `+0x38C`, `revmap[17]` = bajt `+0x38D`.
+`movsx eax, byte [ecx+disp]` ma 7 B i nie mieści się w 6 B oryginału → `call` do
+stuba w code cave + `nop`:
+
+| co | adres | zmiana |
+|---|---|---|
+| odczyt `revmap[17]` (dobro 20) | `0x0031F6F` | `mov eax,[ecx+0x3C0]` → `call 0x4F21F0` + `nop` |
+| odczyt `revmap[16]` (dobra 18/19/21/22) | `0x0031F77` | `mov eax,[ecx+0x3BC]` → `call 0x4F21F8` + `nop` |
+| stub C | `0x4F21F0` | `movsx eax, byte [ecx+0x38D]` + `ret` (8 B) |
+| stub D | `0x4F21F8` | `movsx eax, byte [ecx+0x38C]` + `ret` (8 B) |
+
+**Dowód poprawności:** wołający sprawdza wynik —
+`0x431839 mov ebx,eax` / `0x43183B cmp ebx,-1` / `0x43183E je 0x43185C` → dla braku
+wpisu (`-1`) **nie woła** `0x431CED`, tylko zwraca 0. Po S1b `movsx` daje `-1`
+(0xFF) albo `0..65`, więc `0xFF31FFFF` nie może już powstać. Test:
+`.ai/scripts/test_phase2_s1b_slots.py` (symulacja bajtów `revmap` + kontrola zakresu),
+generator/weryfikator: `.ai/scripts/gen_phase2_s1b.py` (`--verify` = 12/12).
+
+**Hook diagnostyczny:** `hook_gate_431ddf` w `cnmod_hook` czytał `revmap[good]` jako
+dword (`+0x37C+good*4`) — po S1 to śmieci z 4 bajtów mapy. Poprawione na odczyt
+bajtu ze znakiem (`REVMAP_BYTES = 127`); to **wyłącznie log** (`slotR`), logika gry
+bez zmian. `hook_gate_431f37` (uniwersalny skan `logicstock` dla dóbr ≥ 66) **zostaje**
+— zgodnie z AGENTS.md jest teraz zbędny, ale bezpieczny.
+
+**Kryteria odbioru (do wykonania w grze):** start gry i wczytanie zapisu **bez
+`logs/crash.txt`**; węgiel 66 działa jak dotąd (produkcja → `stockWrite` → transport
+→ HQ); log `[g431DDF]` pokazuje `slotR` zgodny z `[g431F37]` (nie `-1`/śmieci dla
+dóbr 18..22); brak regresji dla dóbr 67+ (test P-B).
 
 ---
 
@@ -149,8 +189,8 @@ Wniosek: **dobra 1..66** przechodzą przez wszystkie warstwy; **67+** przechodzi
 
 ## 4. Zweryfikowane miejsca limitu (disasm, 23.11.2026)
 
-Punkty potwierdzone instrukcjami (nie zgadywanką). Stan: `patches_ext.h` = **786 wpisów**
-(773 → 786 po etapie S1).
+Punkty potwierdzone instrukcjami (nie zgadywanką). Stan: `patches_ext.h` = **790 wpisów**
+(773 → 786 po etapie S1, 786 → 790 po S1b).
 W tabeli podany jest **adres bajtu natychmiastowej** (imm) — instrukcję zawsze poprzedza o 1–3 B.
 
 | VA (imm) | instrukcja | co ogranicza | stan |
@@ -164,6 +204,8 @@ W tabeli podany jest **adres bajtu natychmiastowej** (imm) — instrukcję zawsz
 | `0x415849` | `mov [esi+eax*4+0x4D8], ecx` | zapis `prodmap[good] = indeks produkcji`; indeks 66 → `+0x5E0` (kolizja z flagą) | **S1: zapis bajtowy `cl`** |
 | `0x41CA21`, `0x41CA65` | `mov eax,[base+idx*4+0x37C]` | odczyt `revmap` (flagi slotu budynku / zapytanie o dobro) | **S1: `call` do stuba `movsx`** |
 | `0x431F4A` | `mov eax,[base+idx*4+0x37C]` | odczyt `revmap` w bramce `FUN_00431F37` | **S1: `call` do stuba `movsx`** |
+| `0x431F6F` | `mov eax,[ecx+0x3C0]` | hardkodowany odczyt `revmap[17]` dla dobra 20 (dobra specjalne 18..22) | **S1b: `call` do stuba `movsx` (`+0x38D`)** |
+| `0x431F77` | `mov eax,[ecx+0x3BC]` | hardkodowany odczyt `revmap[16]` dla dóbr 18/19/21/22 | **S1b: `call` do stuba `movsx` (`+0x38C`)** |
 | `0x412B98` | `cmp ecx,0x37` / `jle` | rejestracja landscape type'ów: pętla po `good_types` (`0x511420`, stride `0xD0`) → dobra **0..55** | nietknięty (S4) |
 | `0x415149` | `cmp eax,0x37` / `jg` | parser `logicgood`: flaga „dopuszczone dobro" w rekordzie **pojazdu** (`esi+0x2C`) → dobra **1..55** | nietknięty (S2) |
 | `0x4AA443` | `cmp [ebp-8],0x62` | pętla po grupach tabeli dóbr handlowych (`.rdata` `0x4F6590`, 7 × 14 = 98 miejsc, dobra 1..55) | nietknięty (S2) |

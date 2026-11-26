@@ -4,7 +4,7 @@ Dokument zastępuje w zakresie technicznym starszy `PHASE2-LIMIT-EXPANSION-PLAN.
 (z 11.11.2026). Stary plan **pomijał dwie rzeczy** i podawał jeden błędny adres — dowody
 niżej. Stan granic i warstwy limitu: `LIMIT-DOBR.md`.
 
-**Status (26.11.2026): etapy S1 i P-B WDROŻONE** — S1: 13 patchów `house_type` 0..126; P-B: 7 strażników `0x43`→`0x7F` w akcesorach budynku + pętla planisty `0x45FC5A` 1..66 → 1..126 (`0x35A0`→`0x6720`). Tabela `patches_ext.h` nadal **786** wpisów (P-B modyfikuje istniejące, nie dokłada). `EtapC.dll` 105 984 B (SHA256 `AC1038CF…5DA9`). Szczegóły: `PLAN-2026-11-26-PLANISTA-BUDYNEK.md`.
+**Status (26.11.2026): etapy S1, S1b i P-B WDROŻONE** — S1: 13 patchów `house_type` 0..126; **S1b**: 4 wpisy naprawiające crash `0x431D20` (hardkodowane odczyty `revmap[16]`/`[17]` dla dóbr specjalnych 18..22 → bajty przez stuby `0x4F21F0`/`0x4F21F8`); P-B: 7 strażników `0x43`→`0x7F` w akcesorach budynku + pętla planisty `0x45FC5A` 1..66 → 1..126 (`0x35A0`→`0x6720`). Tabela `patches_ext.h` ma **790** wpisów (P-B modyfikuje istniejące, S1b dokłada 4). `EtapC.dll` 106 496 B (SHA256 `559FF935…355E`), `cnmod_hook.dll` 279 040 B (SHA256 `E31DC982…395A`). Szczegóły: `PLAN-2026-11-26-PLANISTA-BUDYNEK.md`, `HANDOFF-2026-11-26-S1B-NAPRAWA-CRASHU.md`.
 `EtapC.dll` przebudowany. Zmiana layoutu (stride, rozmiar rekordu) **nie została wykonana ani
 nigdy wcześniej nie była próbowana**: w `etapa_gen/` nie ma ani jednego wpisu dotykającego
 `0xC58`, `0x624` czy `0x1DC` (sprawdzone skryptem `phase2_stride_forms.py`); warianty
@@ -144,6 +144,7 @@ corruption — Średnie ryzyko" bez dowodu).
 | etap | zakres | kryterium odbioru | ryzyko save |
 |---|---|---|---|
 | **S1** ✅ 24.11 | `house_type`: `revmap` → mapa **bajtowa** 127 (`+0x37C`), `prodmap` → mapa bajtowa 127 (`+0x4D8`), limit `logicstock` `0x43`→`0x7E`, guard liczby wpisów → `0x42`, 3 odczyty przez code cave | **WDROŻONE**: 13 wpisów, generator `gen_phase2_s1.py` (kontrola bajtów + skan wskaźników), `--verify` = 13/13 punktów kontrolnych, test układu `test_phase2_s1_layout.py` = OK; do domknięcia: test w grze (węgiel 66 jak dotąd, brak `crash.txt`) | **nie** (dane typów z INI) |
+| **S1b** ✅ 26.11 | naprawa S1: `FUN_00431F37` czytał `revmap[16]`/`[17]` jako dword (`+0x3BC`/`+0x3C0`) — po S1 to bajty 64..67 mapy → `0xFF31FFFF` jako slot → crash `0x431D20` | **WDROŻONE**: 4 wpisy (`call` + stub `movsx` w `0xF21F0`/`0xF21F8`), `gen_phase2_s1b.py --verify` = 12/12, `test_phase2_s1b_slots.py` = OK; wołający sprawdza `-1` przed `0x431CED`; do domknięcia: start gry bez crashu | **nie** (zero zmian layoutu) |
 | **P-B** ✅ 26.11 | akcesory ilości dobra w budynku (`0x43194C`, `0x4319DF`, `0x431A90`, `0x431C80`, `0x431F80`, `0x431FA7`, `0x431FCE`): `cmp good,0x43` → `0x7F`; pętla planisty `0x45FC5A`: `0x35A0` → `0x6720` | **WDROŻONE**: 8 lokacji (10 wpisów — 2 duplikaty), `--verify` = 8/8; do domknięcia: test R (węgiel 66) + test N (dobro 67) | **nie** (zero zmian layoutu i stride) |
 | **S2** ⛔ | `vehicletype`: **trzy** tablice per-dobro (`+0x2C` flagi, `+0x78` revmap, `+0x184` flagi) + statyczna tabela dóbr handlowych w `.rdata` (`0x4F6590`, 98 miejsc, dobra 1..55) + pętle `0x37`/`0x62` | pojazd akceptuje `logicgood 67`; panel ładunku nie krzaczy | **nie** |
 | **S3** 🟡 25.11 (audyt) | `unit`: **tylko** `stan[]` (`+0x21C`, 67 dwordów; `prod[]`/`consume[]` to **pola budynku**, nie `unit` — patrz §6) | jednostka przyjmuje dobro 67 do `stan[67]`; zapis+wczytanie zapisu | **nie dotyczy transportu** — `stan[]` to status UI. Wariant A (stride `0xC58`→`0xF34`) **odrzucony**: 450 miejsc + stare zapisy niekompatybilne. Wariant B (bajty w ogonie `+0xB8C`, bez zmiany stride) — tani, save-safe, do decyzji. Raport: `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` |
@@ -160,6 +161,14 @@ jednego odwołania do niego. Pola `+0x328`/`+0x430` z tego akapitu to **tablice 
 (`pBld`, stride `0x7E0`), nie `unit`. Transport dóbr 67+ blokuje pętla planisty `0x45FC5A`
 (66 rekordów dóbr `[0x511420]`, 2 × 66 dwordów na stosie, guard `0x0005FD04`).
 Pełny dowód: `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` §4–§6.
+
+**Korekta 26.11 (crash po S1):** S1 nie był kompletny — `FUN_00431F37` ma dwa
+**hardkodowane** odczyty dword starego `revmap` (`+0x3BC`, `+0x3C0`) dla dóbr
+specjalnych 18..22. Po zamianie `revmap` na mapę bajtową dword `0xFF31FFFF`
+wędrował jako slot do `FUN_00431CED` → AV @ `0x431D20`. Naprawa **S1b**: odczyt
+bajtów `+0x38C`/`+0x38D` przez stuby `movsx` w code cave (`0x4F21F0`/`0x4F21F8`);
+wołający i tak sprawdza `-1` przed `0x431CED` (`0x431839`–`0x43183E`). Szczegóły
+i łańcuch dowodowy: `HANDOFF-2026-11-26-S1B-NAPRAWA-CRASHU.md`, `LIMIT-DOBR.md` §3a.1.
 
 ---
 
