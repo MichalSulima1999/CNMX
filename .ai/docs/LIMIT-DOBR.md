@@ -15,7 +15,7 @@ Aktualizowany przy każdej zmianie granic. Powiązany handoff: `HANDOFF-2026-11-
 | Ile wynosił limit **przed CNMX**? | `0x42` = 66 → indeksy 0..65 |
 | O ile podnieśliśmy limit? | **+1** (granica `0x42` → `0x43`), tyle było trzeba na węgiel 66 |
 | Czy nowy surowiec ≤ 66 wymaga zmian w kodzie? | **Nie** — wystarczą dane (`logicstock` + `logicproduction`) |
-| Czy nowy surowiec 67+ zadziała? | **Częściowo (24.11)**: warstwa budynków (`house_type`) obsługuje 0..126 — patrz §3a. Nadal blokują: rekord `unit` (S3), pojazdy (S2), pętle `0x37` (S4) |
+| Czy nowy surowiec 67+ zadziała? | **Transport TAK od 26.11 (P-B)**: budynek + planista obsługują 0..126 (`house_type` — §3a, akcesory budynku + pętla `0x45FC5A`). Nadal blokują: rekord `unit` (S3), pojazdy (S2), pętle `0x37` (S4) |
 | Czy struktury są przygotowane na 127? | Częściowo: walidatory i stride już `0x7F`, `house_type` już tak (S1), ale **pętle runtime nie** |
 
 **Zasada nadrzędna:** `0x7F` (127) jest **zakazane** do czasu ukończenia i przetestowania
@@ -38,7 +38,7 @@ liczniki w runtime nadal sięgają 66 (`0x43`). To najczęstsze nieporozumienie 
 
 ---
 
-## 3. Warstwy limitu (stan 24.11.2026)
+## 3. Warstwy limitu (stan 26.11.2026)
 
 | # | warstwa | pojemność | stan | uwagi |
 |---|---|---|---|---|
@@ -49,10 +49,10 @@ liczniki w runtime nadal sięgają 66 (`0x43`). To najczęstsze nieporozumienie 
 | 4b | `prodmap[]` w `house_type` (`+0x4D8`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1)** | tylko zapis (`0x415849`), zero odczytów — zmiana na bajt znosi kolizję z `+0x5E0` |
 | 4c | `revmap[]` w `vehicletype` (`+0x78`) + flagi `+0x2C` + flagi `+0x184` | **66** / **55** / **55** | **limit** | trzy tablice per-dobro, rekord `0x1DC` pełny → wymaga powiększenia rekordu; patrz §3b |
 | 5 | `unit+0x21C` `stan[good]` | **67** dwordów (`+0x21C..+0x327`) | **limit** | slot 0 nieużywany, 1..66 zajęte — **dobro 66 zajmuje `+0x324`** (stara „dziura" już zużyta); dobro 67 → `+0x328` (wolne, ale dalej `+0x368` zajęte). `stan[]` to **status UI**, nie ścieżka transportu — patrz `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` §5/§6 |
-| 6 | **budynek-instancja** (`pBld`, stride `0x7E0`): `+0x118`, `+0x328`, `+0x430` | **66** każdy | **limit** | **korekta 25.11:** to nie są pola `unit` (audyt §4). Pętle `0x433E13`/`0x433E36` działają na rekordzie budynku (`[esi+0x14]` = typ budynku) |
-| 7 | granice indeksu dobra w runtime (`cmp …,0x42` → `0x43`) | **67** | **OK dla 1..66** | 44 wpisy jednobajtowe `0x43` w `patches_ext.h` |
+| 6 | **budynek-instancja** (`pBld`, stride `0x7E0`): `+0x118`, `+0x328`, `+0x430`, `+0x538` | **66 slotów** (pojemność magazynu) | **OK od 26.11 (P-B)** | Tablice indeksowane **slotem** z `revmap`, nie numerem dobra. 7 akcesorów ilości dobra miało strażnik `cmp good,0x43` → podniesiony do `0x7F` (dobra 0..126). 66 to limit fizycznej pojemności magazynu, nie limit numeru dobra |
+| 7 | granice indeksu dobra w runtime (`cmp …,0x42` → `0x43` → `0x7F`) | **127** | **OK dla 0..126 w warstwie budynku** | 34 wpisy `0x43`, 108 wpisów `0x7F`, 9 przywróconych `0x42` w `patches_ext.h` (audyt 26.11) |
 | 8 | pętle `0x37` (55) — rejestracja krajobrazu, parser `logicgood`, AI tragarza | **55** | **limit dla 56+** | patrz §5 |
-| 9 | pętla planisty `0x45FC5A`: rekordy dóbr `[0x511420] + good*0xD0` (do `0x35A0` = 66·0xD0) → 2 × 66 dwordów na stosie | **66** | **limit transportu 67+** | guard `0x0005FD04` (`0x42`) — świadomie przywrócony 10.11. Audyt 25.11: **to ten limit blokuje transport dóbr 67+**, nie `unit+0x21C` |
+| 9 | pętla planisty `0x45FC5A`: rekordy dóbr `[0x511420] + good*0xD0`, zakres `0xD0..0x6720` (dobra 1..126) → 2 × 66 dwordów na stosie | **1..126 od 26.11 (P-B)** | **OK dla transportu 67+** | `0x0005FD14`: `0x35A0` → `0x6720`. Tablice A/B **zostają 66** — liczba trafień ≤ liczba slotów magazynu (66), bo oba predykaty (`0x4316F3`, `0x43179D`) wymagają slotu z `revmap`. Guard `0x0005FD04` (`0x42`) **zostaje** jako zabezpieczenie. `0x45F87E` bez zmian (iteruje wpisy magazynu, nie numery dóbr) |
 
 > **Poprawka 24.11 (inwentarz P1 + etap S1):** lista zapasów `house_type` ma **66** slotów,
 > nie 15: wpisy 12 B od `+0x64` zajmują `+0x64…+0x37B` (66 × 12 = `0x318`, dokładnie do
@@ -143,7 +143,7 @@ w 4 mechanizmach**, każdy z testem w grze. Dlatego S2 **nie został wdrożony**
 | 11 | format zapisu gry | layout 66 | **limit** | zmiana rozmiaru tablic = konflikt z istniejącymi save'ami |
 | 12 | dane (`houses.ini`, `goodtypes.ini`) | dowolne | **OK** | `logicstock`/`logicproduction` — brak limitu 66 w formacie |
 
-Wniosek: **dobra 1..66** przechodzą przez wszystkie warstwy; **67+** blokuje warstwa 4/5/6/8/9/11.
+Wniosek: **dobra 1..66** przechodzą przez wszystkie warstwy; **67+** przechodzi budynek + planistę od 26.11 (P-B), a nadal blokują warstwa 4c/5/8/11 (pojazdy, `unit.stan[]`, pętle `0x37`).
 
 ---
 
@@ -196,7 +196,7 @@ HQ 55→66, dodany 23.11).
 
 | wpis | adres w obrazie | powód |
 |---|---|---|
-| `0x0005FD04` | imm `0x45FD04` (instrukcja `0x45FCFE`: `cmp [ebp-0x2A0],0x42` / `je`) | `0x45FC5A` ma dwie równoległe tablice 66 dword na stosie — przy `0x43` `array1[66]` nadpisuje `array2[0]`, a `array2[66]` pole struktury `+0x214` (poprawka 10.11) |
+| `0x0005FD04` | imm `0x45FD04` (instrukcja `0x45FCFE`: `cmp [ebp-0x2A0],0x42` / `je`) | `0x45FC5A` ma dwie równoległe tablice 66 dword na stosie — przy `0x43` `array1[66]` nadpisuje `array2[0]`, a `array2[66]` pole struktury `+0x214` (poprawka 10.11). **Potwierdzone 26.11 (P-B):** tablic nie powiększamy, więc guard zostaje na `0x42` |
 | `0x000BC03B` | imm `0x4BC03B` (instrukcja `0x4BC039`: `cmp edi,0x42` / `je`) | fałszywy traf: łańcuch równości id, nie limit pętli (10.11) |
 | `0x000A7333`, `0x000A7434`, `0x000A7EF7`, `0x000A7FB3` | panel magazynu | filtr `good <= 0x42` (1..66) — tu `0x42` jest **pożądany** |
 | `0x000A8501` | panel HQ | filtr listy max surowców `good <= 0x42` — **pożądany** |
@@ -258,7 +258,7 @@ Kolejność (każdy krok z osobnym testem; **nie robić wszystkiego naraz**):
 | P3b | `vehicletype`: trzy tablice per-dobro (`+0x2C`, `+0x78`, `+0x184`) + tabela dóbr handlowych w `.rdata` | dobra 67..126 widoczne dla pojazdu; `logicgood` przyjmuje 67; pętla `0x37`/`0x62` podniesione |
 | P4 | granice `0x43` → `0x7F` (~44 wpisy) | audyt: 0 z 44 pozostało na `0x43` tam, gdzie trzeba `0x7F` |
 | P5 | pętle `0x37` → `0x7F` (`0x412B98`, `0x415149`, `0x467939`, kategoria `0x45CB72`/`0x45CC7B`) | krajobraz dobra 67 rejestrowany; `logicgood` pojazdu akceptuje 67; AI tragarza widzi 67..126 |
-| P6 | tablica kandydatów `0x45FC5A` (2 × 66 → 2 × 127 dword na stosie) + guard | brak nadpisania `array2[0]` / pola `+0x214` (guard `0x0005FD04` zmienić świadomie) |
+| P6 | ~~tablica kandydatów `0x45FC5A` (2 × 66 → 2 × 127 dword) + guard~~ | **OBALONE 26.11 (P-B):** tablice A/B zostają 66 (trafień ≤ 66 slotów magazynu), guard `0x0005FD04` zostaje; zmieniona tylko granica zakresu `0x35A0` → `0x6720` |
 | P7 | hooki `cnmod_hook`: offsety `unit+0x21C`, `+0x328`, `+0x430`, `revmap`, `REVMAP_COUNT` | logi sond nie pokazują OOB |
 | P8 | dane: `goodtypes.ini` do 127 rekordów, `houses.ini` `logicstock`/`logicproduction` dla nowych dóbr | `ini_normalize.py` → 0 zmian |
 | P9 | test w grze: zapis/wczytanie, produkcja, transport, HUD, magazyny, targ | brak `crash.txt`, wszystkie funkcje dla dobra 66 **i** nowego 67 |
@@ -290,6 +290,7 @@ w `house_type` (`revmap` i pominięte wcześniej `prodmap`), lista zapasów 66 s
 | `python .ai\scripts\report_goods_pool.py` | stan puli dóbr w `goodtypes.ini` + `houses.ini` (duplikaty, luki, max indeks) |
 | `python .ai\scripts\verify_patch_5fd14.py` | statyczna kontrola patcha `0x5FD14` w binarce (przed/po, kolizje) |
 | `python .ai\scripts\check_hq55.py` | weryfikacja transportu węgla w logu (`logs/cnmod_hook.log`, ostatnia sesja) |
+| `python .ai\scripts\gen_phase2_pb.py` | generator etapu P-B (8 lokacji: 7 × `0x43`→`0x7F` w akcesorach budynku + `0x5FD14` `0x35A0`→`0x6720`) + `--verify` (8/8 punktów kontrolnych) |
 | `python .ai\scripts\gen_phase2_s1.py` | generator patchy S1 (13 wpisów) + kontrola bajtów względem surowego EXE + skan wskaźników na code cave; `--write` wstawia blok do `patches_ext.h`, `--verify` nakłada tabelę i sprawdza disasm |
 | `python .ai\scripts\test_phase2_s1_layout.py` | test układu `house_type` po S1: symuluje parser (`logicstock`/`logicproduction`) na rekordzie `0x624` i sprawdza brak kolizji pól |
 
@@ -297,8 +298,8 @@ w `house_type` (`revmap` i pominięte wcześniej `prodmap`), lista zapasów 66 s
 
 ## 9. Zasady (nie łamać)
 
-1. `0x7F` dla dóbr — zakazane do czasu zrobienia i przetestowania Phase 2.
-2. `0x0005FD04` (guard `0x42`) — nie ruszać bez powiększenia tablic `0x45FC5A`.
+1. `0x7F` jako **indeks dobra** (np. `good = 127`) — zakazane. `0x7F` jako **górna granica strażnika** (`cmp good,0x7F; jge`) jest dozwolone od 26.11 (P-B) — przepuszcza 0..126.
+2. `0x0005FD04` (guard `0x42`) — nie ruszać; **P-B 26.11 potwierdził**, że przy 66 slotach magazynu guard nie ucina realnego kandydata, więc nie ma potrzeby go zmieniać.
 3. `revmap[]` w `house_type` — od 24.11 **127 wpisów jako mapa bajtowa** (`+0x37C`);
    strażnik `hook_gate_431f37` nadal istnieje (nie usuwać) — przy dobrach ≥ 66 robi
    uniwersalny skan `logicstock`, co jest teraz redundantne, ale bezpieczne.
