@@ -102,6 +102,9 @@ static const uintptr_t VA_EE0C_45EE0C    = 0x45EE0C;
 // "czy jednostka moze wejsc do kontenera". Wołana z 0x41DB9F i 0x43D4D5,
 // czyli dokladnie z dwoch miejsc, ktore potem pisuja [unit+0xB48].
 static const uintptr_t VA_CANENTER_44B9FD = 0x44B9FD;
+// 2026-11-26 (diagnostyka): 0x435554 - komenda z klikniecia (klasa celu ->
+// opcode akcji). Tylko odczyt; rozstrzyga "Zmień Ekwipunek" (0x16) vs "zanieś".
+static const uintptr_t VA_CMD_435554      = 0x435554;
 
 // Faza 3 - lancuch ZAKONCZENIA produkcji (odkryty 2026-10-19 wieczorem):
 //   0x45C17B: thiscall(unit, actionId, param) ret 8
@@ -2194,6 +2197,57 @@ static int32_t __fastcall hook_canenter_44b9fd(void* self, void* edx, int32_t a,
 }
 
 // ============================================================================
+// 0x435554(unit, cel, out1, out2, arg4) - "jaka komende daje klikniecie".
+// thiscall, 4 arg. stosu, `ret 0x10`; zwraca kod komunikatu.
+//   cel  = [arg1] +0 = klasa celu 1..9 (tab. skokow 0x436140), +8 = id obiektu
+//          klasa 6 = obiekt na mapie (sterta/sklad) -> galaz 0x435BC2 -> 0x435C1A
+//   out1 = rekord akcji: +0 = opcode (0x11/0x16/0x2F/0x4F..0x53), +0xC = dobro
+//   out2 = drugi rekord (np. opcode 0x11 przy braku budynku pracy)
+// Dlaczego: objaw "Zmień Ekwipunek" = opcode 0x16; "zanies" = 0x53. Ten log
+// rozstrzyga, ktora galaz zadzialala, bez zgadywania. TYLKO ODCZYT.
+// Funkcja jest wolana co klatke przy hoverze -> logujemy wylacznie ZMIANE.
+// ============================================================================
+typedef int32_t (__fastcall *FnCmdAt)(void* self, void* edx, void* cel,
+                                      void* out1, void* out2, void* a4);
+static FnCmdAt  o_cmd_at_435554 = nullptr;
+static uint64_t g_nCmdAt = 0, g_nCmdAtLog = 0;
+static uint32_t g_cmdAtLast = 0xFFFFFFFFu;
+
+static int32_t __fastcall hook_cmd_at_435554(void* self, void* edx, void* cel,
+                                             void* out1, void* out2, void* a4)
+{
+    int32_t r = o_cmd_at_435554(self, edx, cel, out1, out2, a4);
+    g_nCmdAt++;
+    uint32_t klasa = 0xFFFFFFFFu, celId = 0xFFFFFFFFu;
+    if (cel) {
+        klasa = *(uint32_t*)cel;
+        celId = *(uint32_t*)((char*)cel + 8);
+    }
+    uint32_t op1 = 0xFFFFFFFFu, op2 = 0xFFFFFFFFu;
+    int32_t  g1 = -1, g2 = -1;
+    if (r != 0 && out1) {
+        op1 = *(uint8_t*)out1;
+        g1  = *(int32_t*)((char*)out1 + 0xC);
+    }
+    if (r != 0 && out2) {
+        op2 = *(uint8_t*)out2;
+        g2  = *(int32_t*)((char*)out2 + 0xC);
+    }
+    uint32_t job = self ? *(uint32_t*)((char*)self + U_JOB) : 0xFFFFFFFFu;
+    uint32_t key = (uint32_t)r ^ (op1 << 8) ^ ((uint32_t)(g1 & 0xFF) << 16)
+                   ^ (op2 << 24) ^ klasa ^ (job << 4);
+    if (key != g_cmdAtLast && g_nCmdAtLog < 1200) {
+        g_cmdAtLast = key;
+        g_nCmdAtLog++;
+        clog("[cmd435554] unit=%p job=%u klasa=%u celId=%u -> kod=0x%X "
+             "op1=0x%X good1=%d op2=0x%X good2=%d (#%llu)\n",
+             self, job, klasa, celId, (unsigned)r, op1, g1, op2, g2,
+             (unsigned long long)g_nCmdAt);
+    }
+    return r;
+}
+
+// ============================================================================
 // Instalacja hookow
 // ============================================================================
 
@@ -2283,6 +2337,8 @@ static bool install_hooks()
     ok &= install_one("fc5a(45FC5A)",       VA_FC5A_45FC5A, (LPVOID)&hook_fc5a_45fc5a, (LPVOID*)&o_fc5a_45fc5a);
     ok &= install_one("ee0c(45EE0C)",       VA_EE0C_45EE0C, (LPVOID)&hook_ee0c_45ee0c, (LPVOID*)&o_ee0c_45ee0c);
     ok &= install_one("canenter(44B9FD)",   VA_CANENTER_44B9FD, (LPVOID)&hook_canenter_44b9fd, (LPVOID*)&o_canenter_44b9fd);
+    // 2026-11-26: komenda z klikniecia (tylko log) - 0x16 ekwipunek vs 0x53 zanies.
+    ok &= install_one("cmd(435554)",        VA_CMD_435554, (LPVOID)&hook_cmd_at_435554, (LPVOID*)&o_cmd_at_435554);
     ok &= install_one("tick 473618",        VA_TICK_473618,(LPVOID)&hook_tick_473618,(LPVOID*)&o_tick_473618);
     ok &= install_one("set_action(45C17B)",  VA_SET_ACTION,  (LPVOID)&hook_set_action,  (LPVOID*)&o_set_action);
     ok &= install_one("prod_finish(468BAE)", VA_PROD_FINISH, (LPVOID)&hook_prod_finish, (LPVOID*)&o_prod_finish);
@@ -2367,6 +2423,8 @@ static void shutdown_hooks()
          (unsigned long long)g_nFc5a, (unsigned long long)g_nFc5aLog,
          (unsigned long long)g_nEe0c, (unsigned long long)g_nEe0cLog,
          (unsigned long long)g_nCmpGate);
+    clog("[exit] cmd435554: calls=%llu log=%llu\n",
+         (unsigned long long)g_nCmdAt, (unsigned long long)g_nCmdAtLog);
     // DIAGNOSTYKA STOSOW WEGLA (2026-11-10) - USUNIETA
     // clog("[exit] stosy na mapie: around=%llu one=%llu (wegiel: around=%llu one=%llu) par=%u\n",
     //      (unsigned long long)g_nDropAround, (unsigned long long)g_nDropOne,
