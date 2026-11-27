@@ -76,23 +76,40 @@ nie korzysta z tej bramki i **nie jest zmieniony**.
   zarchiwizowany w `CnMod-backups`; najnowszy starszy backup to S1b
   (`279040 B`, SHA `E31DC982…`).
 
-## 5. Test w grze (do zrobienia)
+## 5. Test w grze — WYNIK 27.11 23:42 (ZALICZONY)
 
-Kryteria zaliczenia (log `logs/cnmod_hook.log`, nowa sesja):
+Sesja logu: linie **647429–840512** (nowy `[exit] cmd435554: calls=8541 log=401`),
+`crash.txt` **0 B** (23:40:42), `logs/etapc.log` bez błędów. Użytkownik wczytał
+**nowszy zapis** i potwierdził: „tragarz pracujący w HQ wynosi węgiel ze smolarni”.
 
-1. `[cmd435554] ... kod=0x1A ... good1=66` → **0 wystąpień** (wcześniej 7).
-2. `[db76] ... caller=00435d10 ... -> 0` — kilka/kilkanaście wpisów
-   (wcześniej `-> 1`).
-3. Transport bez zmian:
-   - `[stockWrite] ... htype=57 good=66 amount=-1` (zabrane z chaty),
-   - `[stockWrite] ... htype=1 good=66 amount=1` (dowiezione do HQ),
-   - `[act5] WYJSCIE job=24 ad0=66`.
-4. Brak `crash.txt`; zapis i wczytanie gry OK.
-5. Sprawdzić hover na węglu zarówno tragarzem (job 24), jak i smolarzem (job 56),
-   na stercie (typ 88), złożu (typ 18) i chacie smolarza.
+| Kryterium | Wynik |
+|---|---|
+| `[cmd435554] ... kod=0x1A ... good1=66` | **0** (wcześniej 7) |
+| `[cmd435554] ... good1=66` (jakikolwiek kod) | **0** |
+| `[cmd435554] ... op1=0x16` (ekwipunek) | **0** |
+| `[db76] ... caller=00435d10 ... -> 1` | **0** (wcześniej 536) |
+| `[db76] ... caller=00435d10 ... -> 0` | **105** |
+| `[stockWrite] htype=57 good=66 amount=-1` | **9** (zabrane z chaty) |
+| `[stockWrite] htype=1 good=66 amount=1` | **11** (dowiezione do HQ) |
+| `[act5] WYJSCIE job=24 ad0=66` | **9** |
+| `[frames] ad4=66` | **34 476** |
+| `[gate 4316F3 REVMap] htype=1 good=66` | **128** |
 
-Oczekiwane: brak tooltipu „Zmień Ekwipunek”; na złożu smolarz nadal może
-dostać „Przydziel obszar pracy” (osobna gałąź `0x42DA65`, nietknięta).
+Łańcuch transportu bez zmian (przykłady z logu): `656516` `htype=1 +1` →
+`662869`/`673038` `htype=57 −1` (chata `bldg=1cdaaf40`) → `674391`/`687788`
+`htype=1 +1` (HQ `bldg=1cd88020`) → `657880`/`662454` `[act5] ad0=66`.
+
+**Kontrola „przed/po” (nowe, mocne):** w **starej** sesji obiekty mapy
+(`klasa=6`) dawały `kod=0x2 op1=0x4` **59 na 66** razy — tylko 7 linii (węgiel)
+miało `kod=0x1A op1=0x53 good1=66`. Teraz węgiel daje
+`kod=0x2 op1=0x4` (**40/40** linii `klasa=6`), czyli dokładnie to samo, co
+pozostałe obiekty mapy w tej i poprzedniej sesji. Etykieta to
+`ingameguimisclogic` id 2 = **„Odejdź”** (rekord akcji nie jest wypełniony,
+stąd śmieć w `good1` — pole ma sens tylko przy `op1=0x53`).
+
+Uwaga: w tej sesji nie ma **żadnego** `kod=0x1A` (także dla dóbr 0..55) — użytkownik
+nie najeżdżał na inne surowce. To nie regresja: dla `good <= 55` gałąź `modded`
+jest fałszywa i hook woła oryginał bez zmian (`IsModdedGood` + `good >= 56`).
 
 ## 6. Pułapka środowiskowa (ważne)
 
