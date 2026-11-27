@@ -141,6 +141,27 @@ modowanych dla **każdej** jednostki, więc stertę węgla może podnieść każ
 tak jak waniliowe dobra. Jeśli węgiel ma nosić **tylko** pracownik HQ (job 24), trzeba
 zawęzić hook do `job == 24` — to zmiana behawioralna i wymaga zgody.
 
+**Wątek „ekwipunku” jest zamknięty:** węgiel nie jest bronią, pancerzem, butem, amuletem
+ani miksturą, więc opcja „Załóż” nie ma dla niego sensu i **nie wymaga żadnej zmiany**.
+Sprawdzone: `0x473695` (caller `0x4736BA`, gdzie `[gate 42DA65] job=56 AL=1`) to
+**wykonawca akcji jednostki** (przy odmowie zeruje zadanie `[unit+0x374]`), a nie lista
+ekwipunku; jedyne okno z listą dóbr (`0x4C7260`) kończy pętlę na 55, więc węgla tam nie ma.
+
+### 5.1. Dwie różne mechaniki — nie mieszać
+
+| | **Niesienie** (to mamy) | **Ekwipunek** (nie dotyczy węgla) |
+|---|---|---|
+| Opcode | `0x53` | `0x16` |
+| Warunki | `0x42DB20` + bramka `0x42DA65`/`0x42DB76` → fallback `0x435CDD` bierze dobro z `0x510C60[landscapetype]` i `0x45CBBE(good)`; dla 66 daje `5` → `0x53` | `can_produce[good]` **i** typ obiektu dobrany z `goodRec[good]+0x34` **musi być typem noszonym** (broń/pancerz/buty/amulet/mikstura) i pasować do slotu jednostki |
+| Rekord dobra 66 | `landscapetype 88` (sterta), `landscapeToHarvest 18` (złoże) | `+0x34` = typ **złoża/landscape** (`18`), czyli **nie ma odpowiednika w żadnym slocie** |
+| Efekt w logu | `[stockWrite] htype=57 -1` → `htype=1 +1` (dowóz do HQ) | brak — `op1=0x16` nie wystąpił **ani raz** w całym logu |
+| UI | ikona/komenda „nieś do magazynu” przy stercie | okno `0x4C7260`, pętla **30..55** (wanilia, brak patchy) |
+
+Wniosek: **węgla nie da się „założyć” i nigdzie nie jest zakładany** — nie dlatego, że brakuje
+patcha, tylko dlatego, że jego rekord nie opisuje rzeczy noszonej. Aby węgiel *mógłby* być
+ekwipunkiem, trzeba by mu nadać typ obiektu noszonego i wpisy w `vehicletype` (S2) — czego
+świadomie **nie robimy**, bo to nie jest cel projektu.
+
 ## 6. Następne kroki
 
 1. **ZROBIONE (27.11):** `0x000C634E` przywrócone na `0x38` (wpis zostaje w tabeli jako
@@ -151,10 +172,14 @@ zawęzić hook do `job == 24` — to zmiana behawioralna i wymaga zgody.
    `size=1 bytes=0x38`, brak kolizji z innymi wpisami. **Do testu w grze:** start gry
    + zaznaczenie 2+ budynków (wcześniej groziło skokiem do 0).
 2. **Do decyzji:** czy zawęzić `hook_gate_42db76` do `job == 24` (węgiel tylko dla HQ).
-3. Dopiero potem S2 (`vehicletype`), jeśli węgiel ma być **naprawdę** ekwipowalny.
+3. **Decyzja użytkownika (27.11): węgiel NIE jest i nie ma być ekwipunkiem** („gdzie to
+   założymy — jako broń, pancerz, buty, amulet?"). Gałąź `0x16` jest dla węgla ślepą
+   uliczką i **nie wymaga żadnej pracy**; **S2 (`vehicletype`) nie dotyczy węgla** —
+   zostaje w planie tylko dla dóbr, które naprawdę mają być noszone w ekwipunku.
 
 ## 7. Powiązane
 
 * [`HANDOFF-2026-11-26-S1C-DIAGNOSTYKA-KLIKNIECIA.md`](HANDOFF-2026-11-26-S1C-DIAGNOSTYKA-KLIKNIECIA.md) — build, przepis testu, kryteria obalenia.
 * [`HANDOFF-2026-11-23-JOB24-PLANISTA-HQ-55.md`](HANDOFF-2026-11-23-JOB24-PLANISTA-HQ-55.md) — mechanizm `0x45FC5A` (HQ „zamawia").
-* [`LIMIT-DOBR.md`](LIMIT-DOBR.md) §3b — dlaczego S2 jest potrzebne do ekwipunku dóbr 66+.
+* [`LIMIT-DOBR.md`](LIMIT-DOBR.md) §3b — dlaczego S2 (`vehicletype`) jest potrzebne do ekwipunku
+  dóbr 66+ **innych niż węgiel** (węgiel jest niesiony, nie noszony).
