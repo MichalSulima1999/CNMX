@@ -804,12 +804,28 @@ static int32_t __fastcall hook_gate_42da65(void* self, void* edx, int32_t good)
 // konczy sie cicho w 0x435E2C - dokladnie "tragarz ignoruje wegiel".
 // Poprawka: dla dobr spoza tablicy (>=56) zarejestrowanych w rejestrze moda
 // zwracamy 1 - to odpowiednik wpisu "tablica != 0". Reszta bez zmian.
+//
+// 2026-11-27: WYJATEK dla dwoch callerow budowy akcji kursora:
+//   0x435D0B -> powrot 0x435D10  (obiekt na mapie: sterta/zloze wegla)
+//   0x43629D -> powrot 0x4362A2  (budynek: chata smolarza)
+// Tam bramka decyduje, czy pokazac akcje 0x1A. Kod 0x1A mapuje sie przez
+// tablice 0x4E17C3 (wpis 0x1A -> 0x4E1747 -> push 0x15) na misclogic 21,
+// czyli tekst "Zmien ekwipunek" - mimo ze opcode to 0x53 ("zanies").
+// Wymuszenie 1 dla dobra 66 dawalo wiec tooltip "Zmien Ekwipunek" na weglu
+// (66 to jedyne dobro na granicy, bo dla 0..55 tablica +0x1E0 jest prawdziwa).
+// Transport HQ dziala przez planiste 0x45FC5A i nie wola tej bramki
+// ([db76] caller=00435d10 tylko), wiec w tych dwoch miejscach oddajemy
+// decyzje oryginalowi - rezygnujemy z recznego "zanies" z kursora na weglu.
 // ============================================================================
 static uint64_t g_nDb76 = 0, g_nDb76Log = 0;
 
 static int32_t __fastcall hook_gate_42db76(void* self, void* edx, int32_t good, int32_t flag)
 {
-    if (self != nullptr && good >= 56 && IsModdedGood((uint32_t)good)) {
+    void* ret = __builtin_return_address(0);
+    bool modded  = (self != nullptr && good >= 56 && IsModdedGood((uint32_t)good));
+    bool cursor  = ((uintptr_t)ret == 0x435D10 || (uintptr_t)ret == 0x4362A2);
+
+    if (modded && !cursor) {
         g_nDb76++;
         if (g_nDb76Log < 400) {
             g_nDb76Log++;
@@ -817,11 +833,24 @@ static int32_t __fastcall hook_gate_42db76(void* self, void* edx, int32_t good, 
             unsigned  oob = (unsigned)((uint8_t*)self)[0x1E0 + (uint32_t)good];
             clog("[db76] unit=%p job=%u good=%d flag=%d byte@1E0+good=%u caller=%p -> 1 (#%llu)\n",
                  self, job, good, flag, oob,
-                 __builtin_return_address(0), (unsigned long long)g_nDb76);
+                 ret, (unsigned long long)g_nDb76);
         }
         return 1;
     }
-    return o_gate_42db76(self, edx, good, flag);
+
+    int32_t r = o_gate_42db76(self, edx, good, flag);
+    if (modded) {
+        g_nDb76++;
+        if (g_nDb76Log < 400) {
+            g_nDb76Log++;
+            uint32_t job = *(uint32_t*)((char*)self + U_JOB);
+            unsigned  oob = (unsigned)((uint8_t*)self)[0x1E0 + (uint32_t)good];
+            clog("[db76] unit=%p job=%u good=%d flag=%d byte@1E0+good=%u caller=%p -> %d (#%llu)\n",
+                 self, job, good, flag, oob,
+                 ret, (int)r, (unsigned long long)g_nDb76);
+        }
+    }
+    return r;
 }
 
 static int32_t __fastcall hook_gate_44b58a(void* self, void* edx, int32_t good)
