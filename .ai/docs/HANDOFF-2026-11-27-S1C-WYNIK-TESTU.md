@@ -116,36 +116,42 @@ i `[ebp-0x20]`, lokalne `[ebp-0x8]/[ebp-0x4]/[ebp-0xc]`, **zapisany EBP i adres 
 Dodatkowo pętla zbierająca (`0x4C637A`, `cmp eax,0x38`) i tak czyta tylko 56 wpisów, więc
 rozszerzenie **nic nie daje** poza korupcją stosu. Nie crashuje, bo gałąź `== 2` wymaga
 dwóch zaznaczonych budynków — ale przy takim zaznaczeniu to gwarantowany skok do adresu 0.
-**Propozycja: przywrócić `0x38`** (jeden wpis do zmiany albo usunięcie wpisu).
+**Propozycja: przywrócić `0x38`** — **wdrożone 27.11** (patrz §6).
 
-## 4. Czego nie zmieniano
+## 4. Czego nie zmieniano w kroku 2 analizy
 
-Zero zmian w `EtapC.dll`, `cnmod_hook.dll`, `patches_ext.h` (790 wpisów), danych gry,
-nazwach DLL/katalogów/logów. Nie ruszano `jobDefaultGood 56 66`, strażnika
-`hook_gate_431f37`, guarda `0x0005FD04`. Praca w tej sesji = analiza logu + disasm.
+Do chwili odpowiedzi użytkownika: zero zmian w `EtapC.dll`, `cnmod_hook.dll`,
+`patches_ext.h` (790 wpisów), danych gry, nazwach DLL/katalogów/logów. Nie ruszano
+`jobDefaultGood 56 66`, strażnika `hook_gate_431f37`, guarda `0x0005FD04`.
 
-## 5. Otwarte pytanie do użytkownika (blokuje dalszą naprawę)
+## 5. Odpowiedź użytkownika i co z niej wynika
 
-Skoro okno `0x4C7260` nie iteruje dóbr ≥56, a `0x435554` nigdy nie zwrócił `0x16`,
-**trzeba wskazać miejsce, w którym widać „węgiel do założenia"**:
+Użytkownik wskazał: **tooltip na stercie/złożu węgla na mapie** (nie okno ekwipunku,
+nie panel jednostki).
 
-1. okno **„Zmień Ekwipunek"** po kliknięciu ikony jednostki (wtedy: który mieszkaniec,
-   czy węgiel jest na liście, czy napis to „- wyposaż" / „- nie znaleziony"),
-2. **sekcja „Praca"** w panelu jednostki (wiersz „Węgiel ∞" — to nasz dodatek, ma być
-   **tylko u smolarza**),
-3. **tooltip po najechaniu na stertę/złoże węgla** (wtedy to `0x53` „Zanieś" — działa
-   zgodnie z projektem),
-4. panel **produkcji budynku** („Zmień Produkcję", `0x4C6A05`, patch `0x0C6BF7` 42→43).
+To domyka obraz: tooltip przy najechaniu na obiekt to **informacja o obiekcie** (nazwa
+dobra + zawartość), a nie oferta „założenia". Komenda generowana w tym momencie to —
+zgodnie z logiem — `0x53` („zanieś do magazynu") z fallbacku `0x435CDD`, czyli
+**dokładnie ta mechanika, o którą chodzi w projekcie** (osobne noszenie do magazynu
+zamiast ekwipunku). Gałąź ekwipunku (`0x16`) **nie jest generowana** dla węgla
+(0 wystąpień w całym logu), więc nic nie „udaje" założenia.
 
-Najszybciej: zrzut ekranu albo nazwa okna + nazwa postaci.
+Pozostaje jedna decyzja projektowa (nie błąd): `hook_gate_42db76` zwraca 1 dla dóbr
+modowanych dla **każdej** jednostki, więc stertę węgla może podnieść każdy mieszkaniec,
+tak jak waniliowe dobra. Jeśli węgiel ma nosić **tylko** pracownik HQ (job 24), trzeba
+zawęzić hook do `job == 24` — to zmiana behawioralna i wymaga zgody.
 
-## 6. Następne kroki (po odpowiedzi z §5)
+## 6. Następne kroki
 
-1. Jeśli (1)/(2): zawęzić `hook_gate_42db76` / cofnąć `0x0C6BF7` w tej ścieżce — **ale
-   dopiero po dowodzie**, który caller to UI (log `[db76] caller=` + `[gate 42DA65] caller=`).
-2. Jeśli (3): nic nie zmieniać — to poprawny „zanieś do magazynu".
-3. Niezależnie: decyzja o przywróceniu `0x000C634E` (`0x7F` → `0x38`) — bezpieczeństwo.
-4. Dopiero potem S2 (`vehicletype`), jeśli węgiel ma być **naprawdę** ekwipowalny.
+1. **ZROBIONE (27.11):** `0x000C634E` przywrócone na `0x38` (wpis zostaje w tabeli jako
+   jawny no-op z opisem). `patches_ext.h` nadal **790** wpisów, `EtapC.dll`
+   **106 496 B**, SHA256 `2DB1DDBB1CEF3A17A8F7FE6A3DBF393BFF87794FB2E0ECBD110EBCD5E98CD4C3`.
+   Backup poprzedniego DLL: `G:\Games\CnMod-backups\EtapC-20261127-193623-pre-c634e.dll`.
+   Weryfikacja: `.ai/tmp/verify_c634e.py` — `0xC6350` w pliku ma `0x38`, wpis w DLL ma
+   `size=1 bytes=0x38`, brak kolizji z innymi wpisami. **Do testu w grze:** start gry
+   + zaznaczenie 2+ budynków (wcześniej groziło skokiem do 0).
+2. **Do decyzji:** czy zawęzić `hook_gate_42db76` do `job == 24` (węgiel tylko dla HQ).
+3. Dopiero potem S2 (`vehicletype`), jeśli węgiel ma być **naprawdę** ekwipowalny.
 
 ## 7. Powiązane
 
