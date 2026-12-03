@@ -1,9 +1,10 @@
 # PLAN — S3-B: tabela statusów dóbr 0..126 w rekordzie `unit`
 
-**Data:** 2026-11-29
-**Status:** PROPOZYCJA — do zatwierdzenia przez użytkownika. **Nic nie wdrożono**
-(`etapa_gen/patches_ext.h` bez zmian od 27.11, `EtapC.dll` = 106 496 B,
-SHA256 `2DB1DDBB…8CD4C3`, 790 wpisów).
+**Data:** 2026-11-29 (aktualizacja 03.12.2026)
+**Status:** **S3-B1 WDROŻONE W KODZIE (02.12)** — `EtapC.dll` 112 128 B,
+SHA256 `6935…E56D`, 889 wpisów w `patches_ext.h`; **test w grze do wykonania** (§8).
+S3-B2 (granice `0x43` + panel) — osobny etap. Decyzje użytkownika z 29.11: wariant S3-B
+zatwierdzony, zakres S3-B1 teraz / S3-B2 później, dane testowe 67 dozwolone na czas testu.
 
 **Cel etapu:** otworzyć dobrę 67 (i ogólnie 67..126) w warstwie statusów
 jednostki, żeby można było przejść pełny łańcuch produkcyjno-transportowy
@@ -166,15 +167,15 @@ Bajty poniżej = stan **po** nałożeniu aktywnych patchów EtapC
 | 2 | `0x44B257` | `mov dword [ebx],0xD` | 6 | `mov byte [ebx],0xD` + 3×NOP | ✓ |
 | 3 | `0x44B271` | `mov dword [ebx],eax` | 2 | `mov byte [ebx],al` | ✓ |
 | 4 | `0x44B2EA` | `mov dword [esi+eax*4+0x21C],0xB` | 11 | `push eax; push 0xB; mov ecx,esi; call st_set` (10) + NOP | ✓ |
-| 5 | `0x44B356` | `and dword […+0x21C],0` | 9 | `push eax; mov ecx,esi; call st_clear` (8) + NOP | ✓ |
+| 5 | `0x44B356` | `and dword […+0x21C],0` | **8** | `push eax; mov ecx,esi; call st_clear` (8) | ✓ |
 | 6 | `0x44B360` | `mov dword […+0x21C],0xE` | 11 | `push eax; push 0xE; mov ecx,esi; call st_set` (10) + NOP | ✓ |
-| 7 | `0x44B3D3` | `and dword […+0x21C],0` | 9 | `push eax; mov ecx,esi; call st_clear` (8) + NOP | ✓ |
+| 7 | `0x44B3D3` | `and dword […+0x21C],0` | **8** | `push eax; mov ecx,esi; call st_clear` (8) | ✓ |
 | 8 | `0x44B3EC` | `cmp dword […+0x21C],0` | 8 | `push eax; mov ecx,esi; call st_cmp0` (8, flagi w stubie) | ✓ |
 | 9 | `0x44B41A` | `mov dword […+0x21C],0xB` | 11 | `push eax; push 0xB; mov ecx,esi; call st_set` (10) + NOP | ✓ |
 | 10 | `0x44B471` | `mov dword […+0x21C],0xB` | 11 | `push eax; push 0xB; mov ecx,esi; call st_set` (10) + NOP | ✓ |
 | 11 | `0x44B4AD` | `cmp dword […+0x21C],0xB` | 8 | `push eax; mov ecx,esi; call st_cmpB` (8) | ✓ |
 | 12 | `0x44B4D4` | `cmp dword […+0x21C],0` | 8 | `push eax; mov ecx,esi; call st_cmp0` (8) | ✓ |
-| 13 | `0x44B53F` | `mov edx,dword [ecx+eax*4+0x21C]` | 7 | `call st_get` + `mov edx,eax` (7) | ✓ |
+| 13 | `0x44B53F` | `mov edx,dword [ecx+eax*4+0x21C]` | 7 | `call st_get_edx` (5) + 2×NOP; stub zwraca `edx`=status, `eax`=dobro | ✓ |
 | 14 | `0x44B576` | start `FUN_0044B576` (predykat `==0xB`) | 5 | `jmp cave_st_eqB` | ✓ |
 | 15 | `0x44B58A` | start `FUN_0044B58A` (`==0`) | 5 | `jmp cave_st_eq0` | ✓ |
 | 16 | `0x44B59D` | start `FUN_0044B59D` (`==0xC`) | 5 | `jmp cave_st_eqC` | ✓ |
@@ -183,7 +184,7 @@ Bajty poniżej = stan **po** nałożeniu aktywnych patchów EtapC
 | 19 | `0x44B5D9` | start `FUN_0044B5D9` (getter) | 5 | `jmp cave_st_get` | ✓ |
 | 20 | `0x44B5E7` | start `FUN_0044B5E7` (setter) | 5 | `jmp cave_st_set` | ✓ |
 | 21 | `0x44B5F9` | start `FUN_0044B5F9` (inc/dec) | 5 | `jmp cave_st_rmw` | ✓ |
-| 22 | `0x42C921` | pętla skanu `FUN_0042C91C` | 31 | `call cave_st_scan` + 26×NOP | ✓ |
+| 22 | `0x42C91C` | cała funkcja `FUN_0042C91C` (45 B, `push esi`…`ret`) | 45 | `call cave_st_scan` (5) + 39×NOP + `ret`; cave odtwarza pętlę 0..126 bajtowo | ✓ |
 
 Dodatkowo (nie w powyższych 22, bo to nie odwołanie do `stan[]`):
 
@@ -218,6 +219,26 @@ Bramki **nie** mają wewnętrznego limitu numeru dobra (sprawdzone 29.11,
   (S1/P-B: `revmap`/`prodmap` jako mapy bajtowe 127 ✓).
 * `0x42DB20`: `can_produce[good]` + skan listy dóbr bloku zawodu
   (`prodmap+0xD8`, licznik `prodmap+4`) — **sterowane danymi**, nie numerem dobra ✓.
+
+### 5.2 Stan wdrożenia (02.12.2026)
+
+* generator `.ai/scripts/gen_phase2_s3b.py`: 100 rekordów tabeli (32 miejsca +
+  68 chunków cave), cave **543 B** `0x4F241C..0x4F263A`; `--verify` → OK;
+  `.ai/scripts/test_phase2_s3b_layout.py` → OK.
+* **kontrola granicy instrukcji** (`check_site_boundaries`, dodana 02.12):
+  miejsce patchu musi kończyć się dokładnie na granicy instrukcji w surowym EXE;
+  wyjątek tylko dla 8 wejść funkcji z `jmp` (cały ogon wanilii jest wtedy martwy).
+  Powód: `0x44B356`/`0x44B3D3` mają **8 B**, nie 9 — 9 B zostawiało osierocony
+  bajt `0x0B`, dekodowany jako śmieciowa instrukcja.
+* relacja `call` w miejscach liczona od **adresu instrukcji** (`call_rel_at()`),
+  nie od początku miejsca — wcześniej cele były przesunięte o 3–5 B.
+* `patches_ext.h`: **889 wpisów**; usunięty wpis `0x0002C93E`; `0x004B52F` =
+  `0x7F`; `0x000C6BF7` i `0x000AC6E9` bez zmian (S3-B2).
+* `EtapC.dll` **112 128 B**, SHA256 `693553106012D01CC2EB5917C93FE87B0568303ECA19F450EB0F42924040E56D`;
+  backup `G:\Games\CnMod-backups\EtapC-20261202-174501-pre-s3b.dll`.
+* dane testowe 67 nałożone (`*.bak_test67_20261202-174859`), `ini_normalize.py`
+  dry-run: 0 zmienionych.
+* **test w grze: do wykonania** (§8).
 
 ---
 
@@ -281,8 +302,13 @@ Po teście dane testowe przywrócić.
 
 Oczekiwany łańcuch: `[fc5a] htype=1 good=67` → `[act5] ad0=67` →
 `[stockWrite] htype=57 good=67 −1` → `[frames] ad4=67` →
-`[stockWrite] htype=1 good=67 +1`; panel „Praca" pokazuje wiersz dobra 67
-(status `∞` = `0x0B`); zapis/wczytanie bez crashu.
+`[stockWrite] htype=1 good=67 +1`; zapis/wczytanie bez crashu;
+`crash.txt` = 0 B.
+
+**Wiersz „Praca" dla dobra 67 nie jest kryterium S3-B1** — wymaga S3-B2
+(UI: granice `0x4C6BF7`/`0x4AC6E9` + dane `ls_goods.bmd`, `goodgraphics.cif`,
+tabela `0x568740`). W S3-B1 panel „Praca" ma wyglądać **tak samo jak przed
+zmianą** (dobra 1..66).
 
 ### 8.3 Kryteria obalenia (każdej zmiany osobno)
 
@@ -299,7 +325,8 @@ Oczekiwany łańcuch: `[fc5a] htype=1 good=67` → `[act5] ad0=67` →
 ### 8.4 Kryteria odbioru etapu
 
 1. Test R zielony (węgiel 66 bez regresji).
-2. Test N zielony (łańcuch dla dobra 67 + wiersz w „Praca").
+2. Test N zielony (łańcuch dla dobra 67; bez wiersza w „Praca" — ten jest
+   kryterium S3-B2).
 3. `crash.txt` = 0 B; zapis i wczytanie OK; stary zapis (sprzed S3-B) wczytuje
    się bez crashu i bez zmian w zachowaniu dóbr 1..66.
 4. Skan statyczny: 0 dwordowych odwołań do `stan[]` w klastrze jednostki.
@@ -313,6 +340,7 @@ Oczekiwany łańcuch: `[fc5a] htype=1 good=67` → `[act5] ad0=67` →
 |---|---|
 | pominięte dwordowe odwołanie do `stan[]` → cichy błąd statusów | skan statyczny po patchach (kryterium obalenia 1) + test R |
 | zapis dword w kodzie, którego nie znamy | inwentarz 22 miejsc potwierdzony wyczerpującym skanem `0x210..0x340` (`md.skipdata = True`) |
+| miejsce patchu kończy się w środku instrukcji (osierocony bajt) | `check_site_boundaries` w generatorze + kontrola 2b w `test_phase2_s3b_layout.py` (dokładna granica instrukcji, wyjątek tylko martwe ogony po `jmp`) |
 | konflikt z cave S1 (`0x4F21D0/0x4F21E0`) | nowy kod od `0x4F21E9`; 3046 B wolne |
 | rozjazd statusów dla dóbr 1..66 | waniliowa pętla zostaje nietknięta poza 3 zapisami (dword→bajt, wartości ≤ 0x0E) |
 | ubytek w UI „Praca" | test R + porównanie wierszy |
@@ -340,11 +368,14 @@ przed podmianą DLL (najpierw zapis gry).
 
 ---
 
-## 11. Decyzja wymagana od użytkownika
+## 11. Decyzje użytkownika (rozstrzygnięte 29.11.2026)
 
-1. Czy zatwierdzić **wariant S3-B** (ogon w zapasowych bajtach `stan[]`
-   + dispatcher + konwersja 22 dostępów na bajtowe)?
-2. Czy zakres etapu to **S3-B1** (klastr `stan[]` + `0x44B52F` + panel
-   `0x4C6BF7`/`0x4AC6E9` → do testu N), a reszta 34 granic `0x43` to osobny
-   **S3-B2** (triage pojedynczy)?
-3. Czy dopuścić zmiany w danych gry (dane testowe 67) do testu N?
+1. **Wariant S3-B zatwierdzony** — ogon w zapasowych bajtach `stan[]`
+   + dispatcher + konwersja 22 dostępów na bajtowe.
+2. **Zakres:** S3-B1 = klastr `stan[]` + `0x44B52F`; panel
+   `0x4C6BF7`/`0x4AC6E9` i reszta granic `0x43` → osobny **S3-B2**.
+3. **Dane testowe 67 dozwolone** na czas testu N; po teście przywrócić z backupów
+   (`*.bak_test67_20261202-174859`) i sprawdzić `ini_normalize.py` (dry-run: 0).
+
+Pozostaje wyłącznie **wykonanie testu N w grze** (§8.2) — na życzenie użytkownika,
+przy zamkniętej grze i po zapisaniu stanu.

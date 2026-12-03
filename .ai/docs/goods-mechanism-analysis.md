@@ -1,8 +1,15 @@
 # Goods Mechanism Analysis - CN.PLMOD.exe
 
+> **UWAGA (2026-12-03): częściowo OBALONY.** Sekcje §2.3, §3.2–§3.5, §7, §9 i §10
+> opisują model „`tribe_house+8` → potter handler", który **nie jest** ścieżką produkcji
+> w tym exe. Obowiązujący model (pracownik + `selgood`, rola `logicproduction` vs
+> `logicstock`, bramki runtime) jest w
+> [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md). Sekcje oznaczone
+> **[OBALONE]** zostawiono wyłącznie jako zapis historii; nie wracać do nich bez nowego dowodu.
+
 ## Executive Summary
 
-After extensive reverse engineering, the goods system in CN.PLMOD.exe is **extensible but requires patching at multiple layers**. The engine loads goods from `Data/logic/goodtypes.ini` (override for `goodtypes.cif`), but runtime production and UI loops have hardcoded 66-goods limits that must be patched. The production pipeline works, but **tribe house initialization was the critical missing link**.
+After extensive reverse engineering, the goods system in CN.PLMOD.exe is **extensible but requires patching at multiple layers**. The engine loads goods from `Data/logic/goodtypes.ini` (override for `goodtypes.cif`), but runtime production and UI loops have hardcoded 66-goods limits that must be patched. Produkcję realizuje **pracownik** (jedno `selgood` na cykl), a `logicproduction` służy tylko do panelu UI — pełny, zweryfikowany model jest w [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md).
 
 ---
 
@@ -22,8 +29,11 @@ After extensive reverse engineering, the goods system in CN.PLMOD.exe is **exten
 | +0x30 | isProducedOnMapFlag | 1 = generated on map |
 | +0x31 | isProducedInHouseFlag | 1 = produced in buildings |
 | +0x32 | isBioLandscapeFlag | 1 = biological |
-| +0x50 | productionInputGoods | input goods (space-separated IDs) |
-| +0x54 | atomicForProduction | production atomic type |
+| +0x50 | 4 | liczba **wystąpień** `productionInputGoods` (z powtórzeniami) |
+| +0x54 | 4 | liczba **różnych** dóbr wejściowych |
+| +0x58 | 4×n | lista różnych dóbr wejściowych |
+| +0x80 | 4×n | wymagana ilość każdego z dóbr `+0x58` |
+| +0xA8 | 4×m | lista wystąpień (używana przy zużyciu w `0x4689xx`) |
 
 ### 1.3 Loader (VA 0x41592E)
 - Alloc: `mov esi, 0x35A0` → patched to 0x6730 (127 goods)
@@ -42,67 +52,65 @@ After extensive reverse engineering, the goods system in CN.PLMOD.exe is **exten
 ### 2.2 House Record Layout (0x624 bytes)
 | Offset | Size | Description |
 |--------|------|-------------|
-| +0x60 | 4 | stock entry count |
-| +0x64 | 12*66 | stock entries {good, qty, flag} |
-| +0x37C | 4*66 | stock reverse map (good → index) |
+| +0x60 | 4 | stock entry count (max **66**, parser @ `0x41575C`) |
+| +0x64 | 12*66 | stock entries {good, qty, flag}; `flag 0` = output slot, `flag 1` = input slot |
+| +0x37C | **127 B** | stock reverse map (good → slot), **byte map since S1** (`0xFF` = none) |
 | +0x484 | 4 | production count (max 20) |
-| +0x488 | 4*20 | production list (good IDs) |
-| +0x4D8 | 4*66 | production reverse map (good → list index) |
-| +0x8 | 4 | **output good ID** (copied to tribe house on build) |
+| +0x488 | 4*20 | production list (good IDs) — read **only** by UI panel `0x4C227C` |
+| +0x4D8 | **127 B** | production reverse map (good → list index), **byte map since S1** — written, never read |
+| +0x8 | 4 | „output good” written by logicproduction patch (`0x415843`); used only by hardcoded htype 38/39 paths — **not** the general production path |
 
-### 2.3 Tribe House Array (per tribe)
-- Base: `[0x510BE0]`
-- Stride: 0x54C bytes
-- **+0x8 = output good ID** (read by potter handler for job 56)
+### 2.3 Tribe House Array (per tribe) — **[OBALONE]**
+- Base: `[0x510BE0]`, stride 0x54C
+- Teza „`+0x8` = output good czytany przez potter handler dla job 56" jest **fałszywa**.
+  Jaskinia `0x30D4F`/`0xF2340`, która to implementowała, została **usunięta 2026-10-21**
+  (powód: crash `0xC000001D`; wpis w `patches_ext.h`). Produkcję realizuje pracownik
+  przez `selgood` — patrz [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md) §4.
 
-### 2.4 Critical Collisions for Good 66
-| Structure | Collision | Workaround |
-|-----------|-----------|------------|
-| stock reverse map (+0x37C+66*4) | overwrites +0x484 (prod count) | `logicproduction 66` BEFORE `logicstock 66` |
-| production revmap (+0x4D8+66*4) | writes to +0x5E0 (near +0x5E4) | tolerated |
+### 2.4 Critical Collisions for Good 66 — **nieaktualne od S1**
+Po S1 `revmap` (`+0x37C`) i `prodmap` (`+0x4D8`) są mapami **bajtowymi 127**, więc
+kolizje z `+0x484` (przy wpisie 66) i `+0x5E0` zniknęły. Układ sprawdza
+`.ai/scripts/test_phase2_s1_layout.py`.
 
 ---
 
 ## 3. Production Pipeline
 
-### 3.1 Loader Phase (houses.ini parsing)
+### 3.1 Loader Phase (houses.ini parsing) — aktualne
 ```
 logicproduction 66
   → house+0x488[count] = 66
-  → house+0x4D8[66] = count
+  → house+0x4D8[66] = count      (mapa zapisywana, nigdzie nie czytana)
   → house+0x484++
-  → PATCH: house+0x8 = 66 (global_house output good)
+  → PATCH 0x15843: house+0x8 = 66  (używane tylko przez gałęzie htype 38/39)
 ```
+Lista `logicproduction` **nie steruje produkcją** — jest czytana wyłącznie przez panel
+(`0x4C227C`). Szczegóły i dowód skanem: [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md) §5.
 
-### 3.2 Build Phase (tribe house initialization)
-```
-Function 0x430D1B (build-time init)
-  → Copies global_house fields to tribe_house
-  → PATCH: tribe_house+0x8 = global_house+0x8 (output good)
-```
+### 3.2 Build Phase (tribe house initialization) — **[OBALONE]**
+Jaskinia kopiująca `global_house+8 → tribe_house+8` została **usunięta 2026-10-21**
+(crash `0xC000001D`). Nie ma takiej ścieżki w działającym DLL.
 
-### 3.3 Runtime Production Loop (VA 0x4C23D8)
-```
-for each tribe house:
-  count = house+0x484
-  for i in 0..count-1:
-    good = house+0x488[i]
-    produce(good)
-```
+### 3.3 Runtime Production Loop (VA 0x4C23D8) — **[OBALONE]**
+To nie jest pętla produkcji. `0x4C23D8` leży w metodzie panelu `0x4C227C`
+(vtable `0x4F7504`, obiekt `0x4F74F8`) i rysuje listę pozycji produkcji. Brak `call`
+z pętli gry do tej metody; jedyny odczyt `house_type+0x484/0x488`.
 
-### 3.4 Job Dispatcher (VA 0x4E21B7)
+### 3.4 Job Dispatcher (VA 0x46BD2F) — poprawione
 ```
-switch(job):
-  case 56 (Smolarz): → potter handler (index 192)
-  case 24 (Potter): → produce( tribe_house+0x8 )
+switch (job - 1):
+  case 0..0x2E → tabela 0x46BEBE
+  domyślnie (>0x2E): 0x46BE1B
 ```
+`job 56` nie trafia do `0x46E1BE`. Patch `0x6BD36` kieruje zawody >47 do gałęzi
+case 7 = `0x46BDC1`, a ta wywołuje **`0x473695`** — czyli normalny tick produkcji
+(bramka `0x42DA65`, slot wyjściowy `0x4316F3`, miejsce `0x431DDF`, `selgood`).
+Zawody 11–21, 19–21 itd. wchodzą tą samą gałęzią.
 
-### 3.5 Potter Handler (VA 0x46E1BE)
-```
-output_good = tribe_house+0x8
-if output_good == 0: FAIL  ← was the bug!
-produce(output_good)
-```
+### 3.5 „Potter Handler" (VA 0x46E1BE) — **[OBALONE]**
+`0x46E1BE` nie jest handlerem produkcji job 56. Nie ma tu odczytu
+`output_good = tribe_house+8`. Wyjście produkcji pochodzi z `unit+0x1C` (`selgood`)
+i jest dodawane w `0x468BAE` przez `0x431B53(bld, selgood, ...)`.
 
 ---
 
@@ -166,88 +174,96 @@ toProduceGoodNeedHouse 66 57
 
 ---
 
-## 6. Patch Summary (588 total)
+## 6. Patch Summary (stan 2026-12-03: **889 wpisów** w `patches_ext.h`)
 
 ### Critical Patches for Good 66 / Job 56
-| RVA | Patch | Purpose |
-|-----|-------|---------|
-| 0x15833 | 0x42→0x7F | logicproduction good guard |
+| RVA | Patch | Purpose / status |
+|-----|-------|------------------|
+| 0x15833 | 0x42→0x7F | logicproduction good guard (S1: `0x7F`) |
 | 0x159F1 | 0x42→0x7F | goodtypes validator |
 | 0x14292 | 0x42→0x7F | toProduceGoodNeedHouse guard |
 | 0x0B02C | 0x35A0→0x6730 | name search loop |
 | 0x35CD7 | 0x35A0→0x6730 | active goods loop |
 | 0x56168 | 0x35A0→0x6730 | production calc loop |
-| 0x15843 | `mov [esi+8],eax` | logicproduction writes to global_house+8 |
-| 0x5C6FC | `mov al,1` | force depot check pass (job 56) |
-| 0x6BD36 | dispatcher fix | job 56 → potter handler |
-| 0x30D4F | JMP to cave | tribe house init copies output good |
-| 0xF2340.. | cave code | copy global_house+8 → tribe_house+8 |
+| 0x15843 | `mov [esi+8],eax` | logicproduction zapisuje do `house_type+0x8`; realnie używane tylko przez htype 38/39 — **nie inicjuje ścieżki produkcji** |
+| 0x5C6FC | `mov al,1` | force actor flag pass (job 56 deposit) — **aktywny** |
+| 0x6BD36 | dispatcher fix | job >47 → gałąź case 7 `0x46BDC1` → `0x473695` (tick produkcji), **nie** potter handler |
+| ~~0x30D4F~~ | ~~JMP to cave~~ | **USUNIĘTE 2026-10-21** (crash `0xC000001D`) |
+| ~~0xF2340..~~ | ~~cave code~~ | **USUNIĘTE 2026-10-21** (8 wpisów) |
 
 ---
 
-## 7. Root Cause Analysis - Why Coal Still Didn't Work
+## 7. Root Cause Analysis - Why Coal Still Didn't Work — **[OBALONE]**
 
-**The critical missing link was tribe house initialization at build time.**
+Diagnoza „brak inicjalizacji `tribe_house+8`" była **błędna**. Przyczyna działania węgla 66
+jest inna i potwierdzona logiem:
 
-### The Bug
-- `global_house+8` was set by logicproduction patch (✓)
-- But `tribe_house+8` was **never initialized** from `global_house+8`
-- Potter handler reads `tribe_house+8` → got 0 → produced nothing
+- produkcję wykonuje **pracownik** (job 56), nie budynek;
+- wybór dobra to `unit+0x1C` (`selgood`), ustawiany przez `0x44A0D9` (domyślne
+  `jobDefaultGood 56 66`, fallback z `jobEnablesGood`);
+- zakończenie cyklu `0x468BAE` dodaje **`selgood`** do magazynu przez
+  `0x431B53(bld, selgood, ...)`;
+- slot `logicstock 66 15 0` (flag 0) jest warunkiem przejścia bramki `0x4316F3`.
 
-### The Fix (Added)
-- Cave at 0xF2340, hooked at 0x430D4F (build-time init function 0x430D1B)
-- Reads global_house[type]+8, writes to tribe_house+8
-- Uses global_house stride 0x624, base 0x5113A0
+Ścieżka „tribe_house+8 → potter handler" nie istnieje w tym exe. Dokładny model:
+[`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md) §4. Jaskinia `0xF2340`
+została usunięta 2026-10-21 (crash), a patch `0x15843` pozostał jako zapis do
+`house_type+0x8` używany wyłącznie przez gałęzie htype 38/39.
 
 ---
 
-## 8. Verification Checklist
+## 8. Verification Checklist (model obowiązujący od 2026-12-03)
 
 If coal still doesn't work, check in order:
 
 1. **Game launches without crash** ✓
 2. **Smolarz hut builds** (job 56, logictype 57) ✓
-3. **Building info panel shows "Węgiel"** 
-   - Requires: goodtypes.ini loaded, production list populated
+3. **Building info panel shows "Węgiel"**
+   - Requires: `logicproduction 66` (tylko UI) + `goodtypes.ini` loaded
 4. **HQ storage UI shows coal**
    - Requires: storehouse has `logicstock 66 150 0`, goods-table loops patched
 5. **Smolarz consumes wood**
    - Requires: `logicstock 5 1 1` (flag 1 = input), recipe `productionInputGoods 5`
 6. **Smolarz produces coal**
-   - Requires: tribe_house+8 = 66, potter handler reads it
+   - Requires: `selgood = 66` (`0x44A0D9`; `jobDefaultGood 56 66`) oraz przejście
+     bramki `0x42DA65` (can_produce + jobEnablesGood + slot wyjściowy `logicstock 66 15 0`)
 7. **Coal accumulates in Smolarz output stock**
-   - Requires: `logicstock 66 15 0` (flag 0 = output)
+   - Requires: `logicstock 66 15 0` (flag 0 = output) + miejsce w magazynie (`0x431DDF`)
 8. **Coal accumulates in HQ stockpile**
-   - Requires: storehouse has `logicstock 66 150 0`, tribe economy distributes
+   - Requires: storehouse `logicstock 66 150 0`; transport robi tragarz HQ
+     (pętla planisty `0x45FC5A`, patch `0x5FD14`)
 
 ---
 
-## 9. If Still Failing - Next Investigation Targets
+## 9. If Still Failing - Next Investigation Targets — **[OBALONE / zastąpione]**
 
-### 9.1 Potter Handler Hardcodes Good 24
-Check VA 0x46E1BE+ for hardcoded `cmp eax, 24` or similar.
+| Stary trop | Status |
+|---|---|
+| 9.1 „Potter handler 0x46E1BE hardkoduje dobro 24" | **Obalone** — `0x46E1BE` nie jest handlerem produkcji; job 56 wchodzi przez `0x46BDC1 → 0x473695` |
+| 9.2 Kolizja `prodmap` przy `+0x5E0` | **Nieaktualne od S1** — `prodmap` jest mapą bajtową 127 (`+0x4D8..+0x556`) |
+| 9.3 Mapa `toProduceGoodNeedHouse` (66 wpisów) | Nadal osobny temat AI/planowania budowy; **nie** wpływa na samą produkcję |
+| 9.4 Pętla dóbr `0x415E8E` | Zmapowana i obsłużona patchem `0x15EB2` (`0x66F0`); nie jest pętlą produkcji |
+| 9.5 Dystrybucja do skarbca plemienia | Realizowana przez tragarzy; dla 66 potwierdzona logiem `[stockWrite] htype=1 good=66 +1` |
 
-### 9.2 Production Rev-Map Collision
-Good 66 writes to +0x5E0 (adjacent to +0x5E4). Check if runtime reads this.
-
-### 9.3 toProduceGoodNeedHouse Map
-Only 66 entries (66*8 bytes at 0x1492C). Not relocated. May silently drop good 66.
-
-### 9.4 Goods Loop at 0x415E8E
-Crashes if bound extended. May be needed for storage UI.
-
-### 9.5 Tribe Economy Distribution
-Check if produced goods actually move from house stock to tribe stockpile.
+Aktualne otwarte pytania i kryteria ich rozstrzygnięcia:
+[`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md) §10.
 
 ---
 
-## 10. Conclusion
+## 10. Conclusion (skorygowana 2026-12-03)
 
-The goods system **is fully extensible** but requires:
-1. Data file overrides (INI > CIF)
-2. Loader limit patches (3 guards)
-3. Runtime loop patches (3 safe loops, 1 unsafe)
-4. Critical initialization patches (global_house+8 → tribe_house+8)
-5. Job dispatcher routing
+System dóbr jest rozszerzalny, ale działa inaczej, niż zakładał pierwotny dokument:
 
-**All structural pieces are now in place.** If coal still doesn't appear, the issue is likely in the potter handler's hardcoded logic or the final distribution step.
+1. **Dane** — `goodtypes.ini` (dobro ≤ 126), `houses.ini`:
+   `logicstock <good> <cap> 0` (slot wyjściowy) + `logicstock <input> <cap> 1`,
+   `logicproduction <good>` **tylko dla UI** (max 20),
+2. **Limity loaderów** — walidatory `0x7F`, `logicstock` ≤ 66 wpisów, `revmap`/`prodmap`
+   jako mapy bajtowe 127 (S1),
+3. **Pętle runtime** — trzy bezpieczne pętle dóbr rozszerzone; `0x415E8E` obsłużona
+   patchem `0x15EB2`; `0x45FAFA` pozostaje niebezpieczna,
+4. **Wybór dobra** — `0x44A0D9` (`jobDefaultGood` → `jobEnablesGood`) i bramki
+   `0x42DA65` / `0x4316F3` / `0x431DDF`,
+5. **Dispatcher** — patch `0x6BD36` kieruje job >47 do `0x46BDC1 → 0x473695`.
+
+Nie ma „inicjalizacji `tribe_house+8`" ani „potter handlera" w ścieżce produkcji.
+Aktualny, zweryfikowany model: [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md).

@@ -49,7 +49,7 @@ liczniki w runtime nadal sięgają 66 (`0x43`). To najczęstsze nieporozumienie 
 | 4 | `revmap[]` w `house_type` (`+0x37C`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1), poprawione 26.11 (S1b)** | wypełnianie 127 × `0xFF`, zapis `al`, 3 odczyty przez stub `movsx` w code cave (`0x4F21D0`/`0x4F21E0`); 2 hardkodowane odczyty dóbr specjalnych 18..22 przez stuby `0x4F21F0`/`0x4F21F8` (S1b) |
 | 4b | `prodmap[]` w `house_type` (`+0x4D8`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1)** | tylko zapis (`0x415849`), zero odczytów — zmiana na bajt znosi kolizję z `+0x5E0` |
 | 4c | `revmap[]` w `vehicletype` (`+0x78`) + flagi `+0x2C` + flagi `+0x184` | **66** / **55** / **55** | **limit** | trzy tablice per-dobro, rekord `0x1DC` pełny → wymaga powiększenia rekordu; patrz §3b |
-| 5 | `unit+0x21C` `stan[good]` | **67** dwordów (`+0x21C..+0x327`) | **limit** | slot 0 nieużywany, 1..66 zajęte — **dobro 66 zajmuje `+0x324`** (stara „dziura" już zużyta); dobro 67 → `+0x328` (wolne, ale dalej `+0x368` zajęte). `stan[]` to **status UI**, nie ścieżka transportu — patrz `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` §5/§6 |
+| 5 | `unit+0x21C` `stan[good]` | **0..126 (S3-B1)** | **kod gotowy 02.12, test w grze pending** | `stan[g]` = **bajt 0** dworda `+0x21C+4g` dla g ≤ 66; dla 67..126 = **bajt 1** dworda `+0x21C+4(g−67)` (adres `+0x21D+4(g−67)`, 60 z 67 B). 22 dostępy zamienione na bajtowe przez dispatcher `0x4F241C`; `g>126` → NULL (zapis pomijany, odczyt 0). Stride `0xC58` bez zmian → save-safe. `stan[]` to **status UI**, nie ścieżka transportu — patrz `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` §5/§6 i [`PLAN-2026-11-29-S3B-TABELA-STATUSOW.md`](PLAN-2026-11-29-S3B-TABELA-STATUSOW.md) |
 | 6 | **budynek-instancja** (`pBld`, stride `0x7E0`): `+0x118`, `+0x328`, `+0x430`, `+0x538` | **66 slotów** (pojemność magazynu) | **OK od 26.11 (P-B)** | Tablice indeksowane **slotem** z `revmap`, nie numerem dobra. 7 akcesorów ilości dobra miało strażnik `cmp good,0x43` → podniesiony do `0x7F` (dobra 0..126). 66 to limit fizycznej pojemności magazynu, nie limit numeru dobra |
 | 7 | granice indeksu dobra w runtime (`cmp …,0x42` → `0x43` → `0x7F`) | **127** | **OK dla 0..126 w warstwie budynku** | 34 wpisy `0x43`, 108 wpisów `0x7F`, 9 przywróconych `0x42` w `patches_ext.h` (audyt 26.11) |
 | 8 | pętle `0x37` (55) — rejestracja krajobrazu, parser `logicgood`, AI tragarza | **55** | **limit dla 56+** | patrz §5 |
@@ -183,14 +183,15 @@ w 4 mechanizmach**, każdy z testem w grze. Dlatego S2 **nie został wdrożony**
 | 11 | format zapisu gry | layout 66 | **limit** | zmiana rozmiaru tablic = konflikt z istniejącymi save'ami |
 | 12 | dane (`houses.ini`, `goodtypes.ini`) | dowolne | **OK** | `logicstock`/`logicproduction` — brak limitu 66 w formacie |
 
-Wniosek: **dobra 1..66** przechodzą przez wszystkie warstwy; **67+** przechodzi budynek + planistę od 26.11 (P-B), a nadal blokują warstwa 4c/5/8/11 (pojazdy, `unit.stan[]`, pętle `0x37`).
+Wniosek: **dobra 1..66** przechodzą przez wszystkie warstwy; **67+** przechodzi budynek + planistę od 26.11 (P-B). Warstwa 5 (`unit.stan[]`) ma **kod gotowy od 02.12 (S3-B1)** i czeka na test w grze. Nadal blokują: 4c/8/11 — pojazdy (S2), pętle `0x37` (S4) i format zapisu przy zmianie rozmiaru tablic.
 
 ---
 
 ## 4. Zweryfikowane miejsca limitu (disasm, 23.11.2026)
 
-Punkty potwierdzone instrukcjami (nie zgadywanką). Stan: `patches_ext.h` = **790 wpisów**
-(773 → 786 po etapie S1, 786 → 790 po S1b).
+Punkty potwierdzone instrukcjami (nie zgadywanką). Stan: `patches_ext.h` = **889 wpisów**
+(773 → 786 po etapie S1, 786 → 790 po S1b, 790 → 889 po S3-B1: 32 miejsca + 68 chunków
+code cave `0x4F241C..0x4F263A`).
 W tabeli podany jest **adres bajtu natychmiastowej** (imm) — instrukcję zawsze poprzedza o 1–3 B.
 
 | VA (imm) | instrukcja | co ogranicza | stan |
@@ -210,8 +211,8 @@ W tabeli podany jest **adres bajtu natychmiastowej** (imm) — instrukcję zawsz
 | `0x415149` | `cmp eax,0x37` / `jg` | parser `logicgood`: flaga „dopuszczone dobro" w rekordzie **pojazdu** (`esi+0x2C`) → dobra **1..55** | nietknięty (S2) |
 | `0x4AA443` | `cmp [ebp-8],0x62` | pętla po grupach tabeli dóbr handlowych (`.rdata` `0x4F6590`, 7 × 14 = 98 miejsc, dobra 1..55) | nietknięty (S2) |
 | `0x4AA4AB` | `cmp edi,0x37` | pętla po flagach `vehicletype+0x2C` (dobra 1..55) | nietknięty (S2) |
-| `0x433E13` | `push 0x42` | bilans stanów: 66 iteracji po `unit+0x328` (liczniki produkcji) | nietknięty (S3) |
-| `0x433E36` | `push 0x42` | 66 iteracji po `unit+0x430` (liczniki zużycia) | nietknięty (S3) |
+| `0x433E13` | `push 0x42` | bilans stanów: 66 iteracji po `unit+0x328` (liczniki produkcji) | nietknięty (S3-B2) |
+| `0x433E36` | `push 0x42` | 66 iteracji po `unit+0x430` (liczniki zużycia) | nietknięty (S3-B2) |
 | `0x438B95` | `push 0x42` | tablica 66 wpisów w rekordzie budynku (`esi+1`) | nietknięty |
 | `0x4568DF`, `0x456908` | `push 0x42` | pętla po 66 wpisach tablicy (krok `0x50`) w strukturze jednostki | nietknięty |
 | `0x456D18` | `push 0x42` | 66 wpisów listy dóbr jednostki (krok 8 B) | nietknięty |
@@ -257,9 +258,12 @@ Audyt wykrywa też `0x42` jako zwykłą stałą: `0x4A1C08` (wybór zakładki UI
 - `Data/logic/goodtypes.ini`: 70 rekordów `[goodtype]`, **65 unikalnych `type`**, zakres 1..67.
   Duplikaty `type`: 27 (`beer`/`wine`), 49 (`cannon`/`ammunition`/`gunpowder`),
   59 (`iron ore`/`coal`), 60 (`gold ore`/`gems ore`). Brak 50 i 51.
-  `type 66` = `coal`, `type 67` = `tar` (**bez slotu w budynkach — martwe**).
+  `type 66` = `coal`, `type 67` = `tar` (**w wanilii bez budynku produkującego**; w sesji
+  02–03.12 nałożone **tymczasowe** dane testowe dla 67, poza commitem, z backupami
+  `*.bak_test67_20261202-174859`).
 - `CN.PLMOD/types/houses.ini`: 57 bloków `[logichousetype]`, 408 `logicstock` (max good 66),
-  66 `logicproduction` (max good 66).
+  66 `logicproduction` (max good 66). Znaczenie obu list:
+  [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md) §5.
 - `CN.PLMOD/types/cnmx_goods.ini`: rejestr dóbr modowanych (`good`, `landscapetype`, `job`,
   `house`, `carry_type`, `carry_source`, `icon_fallback`) — patrz `HANDOFF-2026-11-01-REJESTR-DOBR-INI.md`.
 - `CN.PLMOD/types/goodcategories.ini`: mapa `good → kategoria` (węgiel 66 → 3).
@@ -271,8 +275,11 @@ Audyt wykrywa też `0x42` jako zwykłą stałą: `0x4A1C08` (wybór zakładki UI
 
 1. `Data/logic/goodtypes.ini`: nowy blok `[goodtype]` z `name`, `type <N>`, `landscapetype`,
    flagami `isInputGoodFlag` / `isProducedInHouseFlag` / `isProducedOnMapFlag`.
-2. `CN.PLMOD/types/houses.ini`: w bloku producenta `logicproduction <N>`; w bloku odbiorcy
-   (HQ / magazyn / chata) `logicstock <N> <maks> <1|0>`.
+2. `CN.PLMOD/types/houses.ini`: w bloku producenta **konieczny slot wyjściowy**
+   `logicstock <N> <maks> 0` (+ `logicstock <surowiec> <maks> 1` dla każdego wejścia
+   z przepisu `productionInputGoods`); `logicproduction <N>` jest **opcjonalne** — dodaje
+   pozycję do panelu produkcji, nie steruje produkcją (max 20). W bloku odbiorcy
+   (HQ / magazyn / chata) `logicstock <N> <maks> 0`.
 3. `CN.PLMOD/types/cnmx_goods.ini`: wpis `[modded_good]` (ikona, job, house, carry_type/carry_source).
 4. `CN.PLMOD/types/goodcategories.ini`: `good <N> = <kategoria>` (opcjonalnie).
 5. Grafika/sprite: `goodgraphics.cif` + `logicgood <N>` → paleta (`good_stone` itd.).
@@ -295,7 +302,7 @@ Kolejność (każdy krok z osobnym testem; **nie robić wszystkiego naraz**):
 | krok | co | kryterium odbioru |
 |---|---|---|
 | P1 | audyt: skrypt `.ai\scripts\audit_good_bounds.py` po każdym patchu | lista trafień 0x42/0x37/0x38 maleje, każde zmienione miejsce opisane w tym dokumencie |
-| P2 | `unit+0x21C` 66 → 127 dwordów (+ przesunięcie `+0x328`, `+0x430` i wszystkich pól za nimi) | `stan[good]` dla 67..126 nie wchodzi w sąsiednie pola; **zmiana layoutu → stare save'y niekompatybilne** |
+| P2 | ~~`unit+0x21C` 66 → 127 dwordów (+ przesunięcie pól)~~ | **ZASTĄPIONE 02.12 (S3-B1):** ogon w zapasowych bajtach dwordów `stan[]`, stride `0xC58` bez zmian → save-safe. Kod gotowy, test w grze pending; szczegóły w [`PLAN-2026-11-29-S3B-TABELA-STATUSOW.md`](PLAN-2026-11-29-S3B-TABELA-STATUSOW.md) |
 | P3 | ~~`house_type+0x37C` `revmap[]` 66 → 127~~ | **ZROBIONE 24.11 (S1)** — mapa bajtowa 127 bez zmiany layoutu; `prodmap` też bajtowa; kryterium: brak kolizji z `+0x484`/`+0x5E0` + test w grze |
 | P3b | `vehicletype`: trzy tablice per-dobro (`+0x2C`, `+0x78`, `+0x184`) + tabela dóbr handlowych w `.rdata` | dobra 67..126 widoczne dla pojazdu; `logicgood` przyjmuje 67; pętla `0x37`/`0x62` podniesione |
 | P4 | granice `0x43` → `0x7F` (~44 wpisy) | audyt: 0 z 44 pozostało na `0x43` tam, gdzie trzeba `0x7F` |
@@ -307,8 +314,9 @@ Kolejność (każdy krok z osobnym testem; **nie robić wszystkiego naraz**):
 
 Ryzyka (najważniejsze): **format zapisu** (P2/P3 zmieniają rozmiar rekordów → stare save'y),
 kolejność P2/P3 (przesunięcia offsetów), hooki CNMX (`main.cpp`) ze sztywnymi offsetami,
-`revmap` przy 0x484 (`logicproduction`), brak testu na 127 dóbr (trzeba dodać tymczasowe
-dane testowe i je usunąć).
+brak testu na 127 dóbr (trzeba dodać tymczasowe dane testowe i je usunąć).
+Ryzyko „`revmap` przy `+0x484`" **zniknęło po S1** — mapy są bajtowe 127, a wolny blok
+`+0x3FB..+0x483` oddziela `revmap` od `logicproduction` (test: `test_phase2_s1_layout.py`).
 
 Pełny starszy plan: `PHASE2-LIMIT-EXPANSION-PLAN.md` (uwaga: zawiera **błędny adres**
 AI tragarza — poprawiony w §4 tego dokumentu).

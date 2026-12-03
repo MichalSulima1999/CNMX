@@ -1,5 +1,9 @@
 # Reverse Engineering Findings - CN.PLMOD.exe
 
+> **UWAGA (2026-12-03): [OBALONE] sekcje o „potter handler" / `tribe_house+8`.**
+> Produkcję realizuje pracownik (`selgood`), a `logicproduction` służy tylko do panelu
+> UI. Obowiązujący model: [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md).
+
 **Base Address:** 0x400000 (no ASLR)  
 **RVA = VA - 0x400000**
 

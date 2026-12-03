@@ -135,6 +135,11 @@ Przy dobru 67 tablica `+0x118` weszłaby w `+0x220` (dane), a `+0x328` w `+0x430
 
 ## 5. `stan[]` — gdzie jest używany (inwentarz)
 
+> **Aktualizacja 03.12 (S3-B1):** wszystkie poniższe dostępy są już **bajtowe** —
+> dispatcher w code cave (`0x4F241C`) + 32 miejsca w `.text`. Tabela zachowana jako
+> inwentarz sprzed S3-B1 (dowód, że klaster jest domknięty). Generatory:
+> `gen_phase2_s3b.py`, test: `test_phase2_s3b_layout.py`.
+
 Wszystkie odwołania do `+0x21C` jako tablicy dwordów leżą w **jednym klastrze UI/logiki
 jednostki**:
 
@@ -172,38 +177,45 @@ składa się z:
 W wymienionych adresach **nie ma ani jednego odwołania do `unit+0x21C`** (skan pełny
 `.text`: 50 trafień `+0x21C`, z czego 28 w klastrze z §5, reszta w innych strukturach).
 
-**Prawdziwy limit transportu dóbr 67+** to pętla planisty `0x45FC5A`:
+**Limit transportu dóbr 67+ (stan po P-B, 26.11)** — pętla planisty `0x45FC5A`:
 
 ```
-0x45FD11  cmp dword [ebp-4], 0x35A0     ; 0x35A0 = 66 * 0xD0 (66 rekordów dóbr)
-0x45FCFE  cmp dword [ebp-0x2A0], 0x42   ; guard: 66 zebranych dóbr (patch-id 0x0005FD04)
+0x45FD11  cmp dword [ebp-4], 0x6720     ; PATCH 0x0005FD14: 0x35A0 -> 0x6720 (dobra 0..126)
+0x45FCFE  cmp dword [ebp-0x2A0], 0x42   ; guard: 66 ZEBRANYCH dóbr (0x0005FD04, ZOSTAJE)
 0x45FCD8  mov [ebp+eax*4-0x29C], ecx    ; tablica wynikowa nr 1 (66 dwordów na stosie)
 0x45FCF1  mov [ebp+ecx*4-0x194], eax    ; tablica wynikowa nr 2 (66 dwordów na stosie)
 ```
 
-Tabela źródłowa to rekordy dóbr `[0x511420] + good*0xD0` (pojemność 127 — walidator
-`goodtypes` jest już otwarty do 0x7F), ale pętla chodzi tylko po 66 rekordach, a wyniki
-lądują w **dwóch 66-dwordowych tablicach na stosie**. Powiększenie do 127 wymaga:
-zmiany granicy pętli, powiększenia ramki stosu o 2 × 244 B i zmiany guardu `0x42`.
+Pętla iteruje teraz po **127 rekordach dóbr**, ale tablice wynikowe A/B na stosie mają
+po 66 dwordów, więc guard `0x42` ogranicza **liczbę zebranych kandydatów** (nie numer
+dobra). To wystarcza do transportu konkretnego dobra 67 — potwierdzone w grze
+(`[fc5a] htype=1 good=66`; po P-B analogicznie dla 67).
 
-Guard `0x0005FD04` jest **objęty zakazem z `AGENTS.md` §4** (świadomie przywrócony 10.11),
-więc transport dóbr 67..126 to decyzja projektowa, nie „niedokończony patch".
+Guard `0x0005FD04` jest **objęty zakazem z `AGENTS.md` §4** (świadomie przywrócony 10.11)
+— nie podnosić bez przebudowy tablic A/B. S3-B1 (`stan[]`) jest **niezależny** od tej pętli.
 
 ---
 
-## 7. Wolne miejsce w rekordach (dowód dla wariantu save-safe)
+## 7. Wolne miejsce w rekordach — **SKORYGOWANE 2026-11-29**
 
-Mapa „zawsze zero" po 236 rekordach `unit` (zapisy gry):
+Mapa „zawsze zero" po 236 rekordach `unit` **nie dowodzi**, że blok jest wolny.
+Audyt S3 (HANDOFF-2026-11-29-S3B-AUDYT-LOCALIZACJI.md) obalił wszystkie trzy kandydatury:
 
-| zakres | rozmiar | czy poza tablicą 87×20 B (`+0x390..+0xA5B`) |
+| zakres | rozmiar | werdykt 29.11 |
 |---|---|---|
-| `+0x03C..+0x0D7` | 156 B | tak |
-| `+0x328..+0x367` | 64 B | tak |
-| **`+0xB8C..+0xC57`** | **204 B** | **tak (ogon rekordu)** |
-| `+0x390..+0xA5B` (fragmenty) | — | **nie** — to kolejka zadań jednostki (87 × 20 B, zerowana w `0x40B38B`) |
+| `+0x03C..+0x0D7` | 156 B | **zajęte** — `+0x03C` to żywe pole czytane w `0x40C855` |
+| `+0x328..+0x367` | 64 B | **zajęte** — trzy tablice per-dobro indeksowane **slotem** `logicstock`: `+0x338`, `+0x37A`, `+0x3BC` |
+| `+0xB8C..+0xC57` | 204 B | **zajęte** — osadzony obiekt 0xD0 B (ctor `0x440498`, dtor `0x430CBD`), żywa flaga `+0xB8C` @ `0x4936FC` |
+| `+0x390..+0xA5B` (fragmenty) | — | **nie** — kolejka zadań jednostki (87 × 20 B, zerowana w `0x40B38B`) |
+
+**Wniosek:** „zawsze zero w zapisach" ≠ „wolne miejsce". Jedyny save-safe nośnik dla
+`stan[67..126]` to **zapasowe bajty 1..3 dwordów `stan[0..66]`** (`+0x21D`, `+0x221`, …):
+stride `0xC58` bez zmian, a w istniejących zapisach te bajty są zerowe. Pojemność
+**67 B** (60 potrzebnych + 7 B zapasu). To wariant wdrożony jako **S3-B1**.
 
 Rekord budynku (0x7E0, tylko 10 zapisanych rekordów — słabszy dowód): `+0x3F0..+0x63F`
-= 592 B zawsze zero.
+= 592 B zawsze zero; nadal **niepotwierdzone**, czy któryś fragment nie jest używany
+(§10).
 
 ---
 
@@ -219,19 +231,25 @@ Rekord budynku (0x7E0, tylko 10 zapisanych rekordów — słabszy dowód): `+0x3
 * **Kryterium obalenia:** jeśli po wdrożeniu `user_003.sav` wczytuje się bez `crash.txt`
   i panel „Praca" pokazuje te same wiersze — wariant był zbyteczny (i tak nie był).
 
-### Wariant B — save-safe: `stan[]` przeniesione do ogona jako **bajty** (rekomendowany, jeśli S3 ma być robione)
+### Wariant B — save-safe: ogon w **zapasowych bajtach** `stan[]` (przeformułowany 29.11, wdrożony jako **S3-B1**)
 
-* `stan[0..126]` → `+0xB8C..+0xC0A` (127 B, w całości w bloku 204 B zawsze-zero).
-* Wartości 0..0xE mieszczą się w bajcie; `0x44B5F9` (`inc`/`dec` w miejscu) → helper.
-* **Stride bez zmian** → zapisy (stare i nowe) wczytują się poprawnie; statusy dla
-  dóbr 67+ po prostu startują od zera i są przeliczane przez `0x44B226`/`0x44B2FA`.
-* **Koszt:** ~30 miejsc w 8 funkcjach + 2–3 stuby w code cave (`0x4F21D0+` jest już
-  zajęte przez S1; wolne od `0x4F21E9`).
-* **Ryzyko:** pominięte miejsce odczytu czyta bajty z `+0xB8C` jako dword → zły status
-  (bez crasha). Dlatego kryterium weryfikacji: pełny skan `+0x21C` w `.text` = 0 trafień
-  w kodzie jednostki + test w grze (wiersz „Węgiel ∞", transport 23→HQ, zapis+wczytanie).
-* **Kryterium obalenia:** jeśli po wdrożeniu węgiel 66 przestaje działać albo pojawia się
-  `crash.txt` — wariant odrzucony, wracamy do `git revert`.
+Lokalizacja `+0xB8C..+0xC57` z 25.11 została **obalona** (§7). Obowiązujący wariant:
+
+* `stan[g]` dla `g ≤ 66` = **bajt 0** dworda `unit+0x21C+4·g` (bez zmian),
+* `stan[g]` dla `67 ≤ g ≤ 126` = **bajt 1** dworda `unit+0x21C+4·(g−67)`, czyli
+  adres `unit+0x21D+4·(g−67)` — 60 B z 67 dostępnych,
+* **stride `0xC58` bez zmian** → stare i nowe zapisy wczytują się poprawnie; bajty 1..3
+  istniejących dwordów są zerowe, więc statusy 67+ startują od zera,
+* wszystkie 22 dostępy do `stan[]` zamienione na **bajtowe** przez dispatcher
+  w code cave (`0x4F241C`, 68 chunków) + 32 miejsca w `.text`; `g > 126` → `st_addr = NULL`,
+  zapis pomijany, odczyt 0,
+* **stan kodu (03.12):** generator `gen_phase2_s3b.py` (`--write` 889 wpisów, `--verify` OK),
+  `test_phase2_s3b_layout.py` OK, `EtapC.dll` 112 128 B (SHA256 `6935…E56D`), **test w grze
+  jeszcze nie wykonany**,
+* **kryterium obalenia:** skan `.text` po patchach = 0 dwordowych odwołań do `+0x21C`;
+  węgiel 66 działa jak przed S3; `crash.txt` = 0 B; zapis/wczytanie OK; panel „Praca"
+  dla 1..66 bez zmian. Jeśli którykolwiek punkt zawiedzie — `git revert` + powrót do
+  wariantu C.
 
 ### Wariant C — odłożyć S3 (rekomendowany na dziś)
 
@@ -248,19 +266,23 @@ S3 nie blokuje niczego, co dziś istnieje (żadnego dobra 67+ nie ma), a jego uz
 ## 9. Rekomendacja
 
 1. **Nie wdrażać wariantu A** — 450 patchy i zerwanie zapisów bez zysku.
-2. **S3 przeformułować:** „`stan[]` w jednostce" → „tablice per-dobro w budynku-instancji
-   + pętla planisty". To one decydują o transporcie i magazynowaniu 67+.
-3. Jeśli `stan[]` ma być otwarte „przy okazji" — tylko wariant B (bajty w ogonie), po
-   zielonym świetle użytkownika.
-4. Poprawić dokumentację: `LIMIT-DOBR.md` §3 poz. 5/6, `PHASE2-REV2-PLAN.md` (uzasadnienie S3).
+2. **S3 przeformułować:** „`stan[]` w jednostce" → wariant B (zapasowe bajty dwordów
+   `stan[]`) **plus** osobne etapy: tablice per-dobro w budynku-instancji i pętla planisty.
+3. **Wariant B wdrożony jako S3-B1 (02.12, użytkownik zatwierdził 29.11):** kod i DLL
+   gotowe, `test_phase2_s3b_layout.py` OK; **test w grze pozostaje do wykonania**.
+   S3-B2 (triage granic `0x43` + UI panelu) — później.
+4. Dokumentacja poprawiona 03.12: ten plik (§7/§8), `goods-mechanism-analysis.md`,
+   `LIMIT-DOBR.md` oraz nowy [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md).
 
 ---
 
 ## 10. Czego ten audyt nie rozstrzyga
 
-* Czy `+0x118` budynku jest indeksowane **numerem dobra** czy **pozycją wpisu `logicstock`**
-  (dane zgodne z obiema hipotezami; wartości 5/11/14 wyglądają na poziomy `logicstock`).
+* ~~Czy `+0x118` budynku jest indeksowane numerem dobra czy pozycją wpisu `logicstock`~~ —
+  **rozstrzygnięte 29.11:** tablice per-dobro w rekordzie budynku (`+0x338`, `+0x37A`,
+  `+0x3BC`) są indeksowane **slotem** z `revmap`, nie numerem dobra.
 * Czy tablice budynku da się przenieść do `+0x3F0..+0x63F` (592 B) bez zmiany stride
   `0x7E0` — 592 B < 3 × 244 B, więc prawdopodobnie trzeba dzielić lub zwiększyć rekord.
 * Czy `stan[]` jest odtwarzane po wczytaniu zapisu **zanim** użytkownik otworzy panel
-  „Praca" (test w grze rozstrzygnie; przy wariancie B to jedyne realne ryzyko).
+  „Praca" — nadal otwarte; przy wariancie S3-B1 to jedyne realne ryzyko (test w grze).
+  Uwaga: `stan[]` to status UI, **nie** ścieżka transportu (§6).

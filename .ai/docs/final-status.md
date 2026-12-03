@@ -1,5 +1,10 @@
 # Final Status - Coal Production Issue
 
+> **UWAGA (2026-12-03): [OBALONE] opis „tribe_house+8 → potter handler".**
+> Ten plik jest zapisem historycznym. Produkcję realizuje pracownik (`selgood`),
+> a `logicproduction` służy tylko do panelu UI — obowiązujący model:
+> [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md).
+
 ## What's Working ✓
 - Game launches without crash
 - Smolarz hut (job 56, logictype 57) builds

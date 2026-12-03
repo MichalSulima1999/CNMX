@@ -1,5 +1,10 @@
 # Raport RE: audyt tabeli patchy `EtapC.dll` + ścieżka produkcji węgla (good 66)
 
+> **UWAGA (2026-12-03): [OBALONE] tezy o „potter handler" / `tribe_house+8`.**
+> Raport jest historyczny (2026-10). Produkcję realizuje pracownik (`selgood`),
+> a `logicproduction` służy tylko do panelu UI — obowiązujący model:
+> [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md).
+
 **Data:** 2026-10-XX
 **Narzędzia:** REA 12.1.4 + Ghidra 12.1.4 (JDK 21) — zarówno przez MCP (`tools.rea.*`), jak i CLI (`npx -y rea-agents@latest`).
 **Analizowany plik (niezmieniony):** `CN.PLMOD.exe.orig.before_scriptfix`
