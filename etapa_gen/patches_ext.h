@@ -732,22 +732,24 @@ static const Patch PATCHES[] = {
     { 0x00073482, 0, 8, { 0x83, 0xEA, 0x26, 0x57, 0xEB, 0x2E, 0x90, 0x90 }, "FUN_00473461: route type 57 to case38 production handling (JMP short +0x2E -> 0x4734B6)" },
     { 0x0007348A, 0, 5, { 0x90, 0x90, 0x90, 0x90, 0x90 }, "FUN_00473461: NOP residual bytes (DEC EDX + JNZ)" },
 
-    /* === IKONY DÓBR: dobro 66 (WĘGIEL) powodowało CRASH 0xC0000005 @0x47E7E2 ===
+    /* === IKONY DÓBR: NULL-deref 0xC0000005 @0x47E7E2 dla good >= granicy ===
        FUN_0047e381 case 0xA (rysowanie ikony dobra):
          0x47E7CD  mov eax,[ebp+0x18]      ; good id
-         0x47E7D0  cmp eax,0x42
-         0x47E7D3  jl  +4                  ; good < 66 -> &DAT_00568740[good]
-         0x47E7D5  xor eax,eax             ; good >= 66 -> NULL
+         0x47E7D0  cmp eax,BOUND
+         0x47E7D3  jl  +4                  ; good < BOUND -> &DAT_00568740[good]
+         0x47E7D5  xor eax,eax             ; good >= BOUND -> NULL
          0x47E7E2  mov ecx,[eax]           ; <-- dereferencja NULL = crash
        Tablica DAT_00568740 ma 0x108 B = 66 wpisów (alokacja w FUN_0048a162),
        a loader tej tablicy też odrzucał good >= 0x42. Dlatego trzeba 3 patchy:
-       1) granica w rysowaniu  0x42 -> 0x43
-       2) rozmiar tablicy      0x108 -> 0x10C (67 wpisów)
-       3) granica loadera      0x42 -> 0x43
-       0x43 = 67 -> indeksy 0..66, obejmuje węgiel (66), nie wychodzi za tablicę. */
-    { 0x007E7D0, 2, 1, { 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "FUN_0047e381 goods-icon bound 0x42 -> 0x43 (NULL-deref crash @0x47E7E2, good 66 coal)" },
-    { 0x008A193, 0, 4, { 0x0C, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "FUN_0048a162 goodgraphics array 0x108 -> 0x10C (67 entries, good 66)" },
-    { 0x008A254, 0, 1, { 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "FUN_0048a162 goodgraphics loader bound 0x42 -> 0x43 (good 66)" },
+       1) granica w rysowaniu  0x42 -> BOUND
+       2) rozmiar tablicy      0x108 -> 0x1FC (127 wpisów: good 0..126)
+       3) granica loadera      0x42 -> BOUND
+       2026-12-06: BOUND = 0x7F (good < 127, indeks dobra 127 nadal zakazany).
+       Pokrywa dobra 0..126 (m.in. 66 = węgiel, 67 = smoła) bez kolejnej rundy
+       patchy; indeks 0x7E = 126 wchodzi w zakres `good < 0x7F`. */
+    { 0x007E7D0, 2, 1, { 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "FUN_0047e381 goods-icon bound 0x42 -> 0x7F (NULL-deref crash @0x47E7E2, good 0..126)" },
+    { 0x008A193, 0, 4, { 0xFC, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "FUN_0048a162 goodgraphics array 0x108 -> 0x1FC (127 entries, good 0..126)" },
+    { 0x008A254, 0, 1, { 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "FUN_0048a162 goodgraphics loader bound 0x42 -> 0x7F (good 0..126)" },
 
     /* === PANEL PRODUKCJI PRACOWNIKA: brak węgla (dobro 66) na liście ===
        Objaw: smolarz (job 56) nie ma w oknie pracownika sekcji wyboru produkcji,
