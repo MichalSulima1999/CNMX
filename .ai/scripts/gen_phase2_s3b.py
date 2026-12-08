@@ -408,13 +408,22 @@ SITES = [
 ]
 
 # Granice: 0x43 -> 0x7F (gorne granice, good < 0x7F)
-# UWAGA: panel produkcji (0x0C6BF7) i okno czlowieka (0x0AC6E9) NIE sa
-# podnoszone w S3-B1 - patrz .ai/docs/HANDOFF-2026-11-30-S3B1-*.md:
-# wiersz UI rysuje przez 0x42F710 -> 0x42BCAE(good*2), a ta funkcja ma
-# wlasny bound check (licznik elementow UI) i zwraca NULL dla brakujacego
-# dobra -> rysowanie wiersza dobra 67 = NULL-deref. Wymaga to najpierw
-# wpisu dobra 67 w ls_goods.bmd + goodgraphics.cif i rozszerzenia tabeli
-# [0x568740] (S3-B2).
+# UWAGA (2026-12-08, S3-B2): panel produkcji (0x0C6BF7) i okno czlowieka
+# (0x0AC6E9) PODNIESIONE do 0x7F w patches_ext.h (nie w tym bloku S3b).
+# Wczesniejszy wpis "nie podnoszone" dotyczyl ryzyka NULL-deref:
+#   wiersz UI rysuje przez 0x42F710 -> 0x42BCAE(good*2), a ta funkcja
+#   zwraca NULL dla brakujacego dobra -> "%s [%d]" w 0x40EDC8 = NULL-deref.
+# Ryzyko zostalo rozwiazane po stronie danych/kodu:
+#   1) nazwa dobra 67 dodana do goods.ini (2026-12-06),
+#   2) tabela ikon dob [0x568740] rozszerzona do 127 wpisow (0x7E7D0,
+#      0x8A193, 0x8A254 -> 0x7F, 2026-12-06),
+#   3) cave S3-B1 "st_refresh_tail" (0x4F25D3) inicjuje statusy dóbr
+#      67..126 na 0x0C (can_produce=0) lub 0x0D (g nie w prodmap[job]) -
+#      oba stany POMIJANE sa przez 0x44B59D/0x44B5B1 ZANIM pobrana zostanie
+#      nazwa, wiec dobra 68..126 (bez nazw) nigdy nie wywolaja 0x42F710.
+# W panelu dodatkowo bramki danych (0x42DB20 + 0x42DA65) odfiltrowuja
+# dobra bez wpisow w prodmap[job].
+# Opis: .ai/docs/HANDOFF-2026-12-08-S3B2-GRANICE-UI-DOBRA-67.md
 BOUNDS = [
     (0x4B52F, 0, 1, 0x7F,
      'FUN_0044B51C zawijanie kursora statusow: 0x43 -> 0x7F (dobra 0..126)'),

@@ -774,8 +774,21 @@ static const Patch PATCHES[] = {
 
        0x43 = 67 -> dobra 0..66. Węgiel pokaże się tylko temu pracownikowi,
        który ma can_produce[66] != 0 (smolarz); pozostali są odfiltrowani
-       przez FUN_0042db20 (wymaga wpisu w prodmap danego joba). */
-    { 0x000C6BF7, 2, 1, { 0x43 }, "FUN_004c6a05 panel produkcji pracownika: granica dobr 0x42 -> 0x43 (wegiel 66 wybieralny)" },
+       przez FUN_0042db20 (wymaga wpisu w prodmap danego joba).
+
+       2026-12-08 (S3-B2, granice UI): 0x43 -> 0x7F, czyli dobra 1..126.
+       Uzasadnienie bezpieczeństwa dla dóbr 68..126 (które nie mają ani nazwy,
+       ani ikony):
+         - pętla filtruje dobra DWOMA bramkami czysto-danych:
+           FUN_0042DB20 (can_produce[good] && good w prodmap[job]) oraz
+           FUN_0042DA65 (czy budynek pozwala na ten good). Dla dóbr 68..126
+           nie ma wpisów w prodmap ani w tabeli tribe -> obie bramki zwracają
+           FALSE -> wiersz nie powstaje, nazwa dobra NIE jest pobierana;
+         - nazwa (0x42F710 -> 0x42BCAE) zwraca NULL dla dobra bez wpisu
+           w goods.ini, a 0x40EDC8 wkłada ją do vsnprintf ("%s [%d]") ->
+           NULL-deref. Dlatego dobr bez nazwy nie może przejść bramek.
+       0x7F jest górną granicą (good < 0x7F), NIE indeksem dobra. */
+    { 0x000C6BF7, 2, 1, { 0x7F }, "FUN_004c6a05 panel produkcji pracownika: granica dobr 0x42 -> 0x7F (dobra 0..126; smoła 67 wybieralna)" },
 
 /* === DOSWIADCZENIE / SEKCJA "PRACA" SMOLARZA (job 56) ====================================
    Silnik zna JOB_TYPE_MAXIMUM = 56, czyli zawody 0..55. Smolarz to job 56, wiec wypada
@@ -820,8 +833,27 @@ static const Patch PATCHES[] = {
    prodmap[tribe=1][job=56] = {count=1, [66]}, unit+0x21C+66*4 = 0xB.
 
    Patch: granica petli 0x42 (66) -> 0x43 (67), czyli g = 1..66.
-   (0x000C6BF7 wyzej dotyczy INNEJ funkcji - listy wyboru dobra 0x4C6A05.) */
-    { 0x000AC6E9, 2, 1, { 0x43 }, "okno czlowieka 0x4AC6E9: petla wierszy produkcji 0x42 -> 0x43 (wiersz 'Wegiel + inf' w sekcji Praca)" },
+   (0x000C6BF7 wyzej dotyczy INNEJ funkcji - listy wyboru dobra 0x4C6A05.)
+
+   2026-12-08 (S3-B2, granice UI): 0x43 -> 0x7F, czyli g = 1..126.
+   Bezpieczenstwo dla dóbr 68..126 (bez nazwy w goods.ini) - kolejnosc
+   sprawdzen w petli (obraz PO patchach S3-B1):
+     0x4AC5E1 call 0x44B59D   ; stan[g] == 0x0C ? -> wiersz POMIJANY
+     0x4AC5F4 call 0x44B5B1   ; stan[g] == 0x0D ? -> wiersz POMIJANY
+     0x4AC612 call 0x42F710   ; nazwa dobra  <-- TUTAJ dopiero
+     0x4AC622 call 0x44B5C5   ; stan[g] == 0x0E ? (wiersz "nazwa + ikona")
+     0x4AC773 call 0x44B576   ; stan[g] == 0x0B ? (wiersz "nazwa + inf")
+     0x4AC7DE                 ; stan[g] inne  -> format "%s [%d]" + nazwa
+   Stan dóbr 67..126 ustawia cave S3-B1 "st_refresh_tail" (0x4F25D3,
+   wywolywana z FUN_0044B226 przy tworzeniu/zmianie zawodu):
+     can_produce[g] == 0        -> stan[g] = 0x0C  (POMIJANY)
+     g nie w prodmap[job]       -> stan[g] = 0x0D  (POMIJANY)
+     budynek pozwala na g       -> stan[g] = 0x0E / 0x00
+   Dobry 68..126 nie maja wpisow w prodmap -> stan 0x0C/0x0D -> wiersz
+   POMIJANY, a nazwa (NULL dla brakujacego wpisu) nie jest nigdy pobierana.
+   Dla dobra 67 (smola) nazwa istnieje (goods.ini, 2026-12-06), a status
+   0x0C/0x0D znaczy "wiersz pomijany" - bez ryzyka NULL-deref. */
+    { 0x000AC6E9, 2, 1, { 0x7F }, "okno czlowieka 0x4AC6E9: petla wierszy produkcji 0x42 -> 0x7F (dobra 0..126; wiersz 'Smola' w sekcji Praca)" },
     { 0x00067608, 0, 1, { 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "carrier FUN_004673xx: petla dobr 0..55 -> 0..66 (wegiel 66)" },
     { 0x00031F84, 0, 1, { 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "P-B 2026-11-26: akcesor +0x430 (licznik slotu) - granica dobra 0x43 -> 0x7F (dobra 0..126)" },
     { 0x00031FAB, 0, 1, { 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "P-B 2026-11-26: akcesor +0x538 (ostatnia ilosc) - granica dobra 0x43 -> 0x7F (dobra 0..126)" },
