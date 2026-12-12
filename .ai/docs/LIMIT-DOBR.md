@@ -179,6 +179,14 @@ Do tego:
 **Wniosek:** S2 to osobny podsystem (tabela dóbr handlowych + listy przewożonek 14/group +
 powiększenie rekordu), nie „przeniesienie `revmap`". Szacowany koszt: **40–60 patchy
 w 4 mechanizmach**, każdy z testem w grze. Dlatego S2 **nie został wdrożony** w tej sesji.
+
+**Aktualizacja 12.12.2026 (audyt S4/S2):** `revmap[]` (`+0x78`) przechowuje **slot**
+(0..48), więc wartość mieści się w bajcie. Obszar `+0x78..+0x180` (264 B) pomieściłby
+**mapę bajtową 127** bez powiększania rekordu — analogicznie do S1 (`movsx` w code cave).
+To potencjalnie rozbija S2 na mniejszy etap 1 (tylko `revmap`), ale nadal zostają:
+flagi `+0x2C` i `+0x184` (po 55 B, brak miejsca na 127) oraz statyczna tabela dóbr
+handlowych `.rdata 0x4F6590` (7 × 14 dwordów, dobra 1..55). Szczegóły:
+[`HANDOFF-2026-12-12-S4-AUDYT-TOOLKIT-M0.md`](HANDOFF-2026-12-12-S4-AUDYT-TOOLKIT-M0.md) §4.
 | 10 | `vehicletypes` `logicgood` (dopuszczone dobra w pojeździe) | **55** | obejście | hook `0x44B9BD` (licznik `logicgood`) |
 | 11 | format zapisu gry | layout 66 | **limit** | zmiana rozmiaru tablic = konflikt z istniejącymi save'ami |
 | 12 | dane (`houses.ini`, `goodtypes.ini`) | dowolne | **OK** | `logicstock`/`logicproduction` — brak limitu 66 w formacie |
@@ -251,6 +259,26 @@ Audyt wykrywa też `0x42` jako zwykłą stałą: `0x4A1C08` (wybór zakładki UI
 `0x4ACD2E` (id panelu), `0x4D8956`, `0x4DCF13` (UI), `0x42B1xx` (bajty danych, nie kod).
 **Nie patchować na ślepo** — każde trafienie trzeba potwierdzić kontekstem (§7).
 
+### 4.4. Audyt S4 (12.12.2026) — pętla `0x37` to nie jedna granica
+
+Dowody z disasm (pełne fragmenty: [`HANDOFF-2026-12-12-S4-AUDYT-TOOLKIT-M0.md`](HANDOFF-2026-12-12-S4-AUDYT-TOOLKIT-M0.md) §2):
+
+| fakt | adres / wartość | znaczenie |
+|---|---|---|
+| `0x412B98` wypełnia `0x510C60[landscapetype] = indeks rekordu goodtype` | tabela 176 dwordów, zerowana `0x2C0` B | mapa zwraca **ID dobra**, nie slot; pojemność tabeli nie jest limitem |
+| czytelnicy `0x510C60` | **15 miejsc** (`0x41B288`, `0x41B2B0`, `0x41B500`, `0x435CF4`, `0x436286`, `0x43B758`, `0x43BB4B`, `0x44740C`, `0x44741E`, `0x452CB4`, `0x462CEE`, `0x4BD28F`, `0x4310F8`, `0x412B8B`) | część indeksuje tablice per-dobro (np. `0x41B2BA`, `0x44742B`) — przed podniesieniem pętli trzeba sprawdzić każdy rozmiar |
+| konstruktor budynku `FUN_00430FDA` | `sub esp,0x108` (66 dwordów), `cmp ebx,0x42`, 3 × `lea [ebp…-0x108]` | lokalna tablica ilości per dobro; powiększenie = ramka `0x108→0x1FC`, 3 `lea`, pętla `0x42→0x7F` |
+| zerowanie lokalnej tablicy `FUN_00452C34` | `push 0x108`; **1 caller** (`0x4310DC`) | zerowanie trzeba zmienić razem z ramką (`0x108→0x1FC`) |
+| `good_types` (baza `0x511420`) | alloc `0x35A0 → 0x6730` (127 rekordów), memset całości, zapis `type*0xD0` | warstwa typów dóbr **nie blokuje 127** |
+| druga AI tragarza `FUN_00467617` | pętla `0..0x37`; woła `0x44B9AB → 0x44B9BD`, które czyta `vehicletype+0x78+good*4` (66 dwordów) | dla `good ≥ 56` odczyt poza tablicą — **nie podnosić przed S2** |
+
+**Blokada danych (ważniejsza niż kod):** `landscapetype` nie jest unikalny —
+drewno (5) i smoła (67) mają **tag 7**, a dobra 57–65 mają **tag 1**.
+Podniesienie pętli bez zmiany danych przemapowałoby tag 7 na smołę i zepsuło
+drewno. Kolejność prac S4: **(1) unikalne `landscapetype` w danych, (2) pętla
+`0x412B98`, (3) tablica konstruktora, (4) audyt 15 czytelników `0x510C60`,
+(5) druga AI tragarza dopiero po S2.**
+
 ---
 
 ## 5. Stan danych (23.11.2026)
@@ -307,6 +335,11 @@ Kolejność (każdy krok z osobnym testem; **nie robić wszystkiego naraz**):
 | P3b | `vehicletype`: trzy tablice per-dobro (`+0x2C`, `+0x78`, `+0x184`) + tabela dóbr handlowych w `.rdata` | dobra 67..126 widoczne dla pojazdu; `logicgood` przyjmuje 67; pętla `0x37`/`0x62` podniesione |
 | P4 | granice `0x43` → `0x7F` (~44 wpisy) | audyt: 0 z 44 pozostało na `0x43` tam, gdzie trzeba `0x7F` |
 | P5 | pętle `0x37` → `0x7F` (`0x412B98`, `0x415149`, `0x467939`, kategoria `0x45CB72`/`0x45CC7B`) | krajobraz dobra 67 rejestrowany; `logicgood` pojazdu akceptuje 67; AI tragarza widzi 67..126 |
+
+> **Aktualizacja 12.12.2026:** P5 **nie może** być wykonane jako pierwsze.
+> `0x412B98` wymaga najpierw unikalnych `landscapetype` w danych (drewno i smoła
+> mają dziś tag 7), a `0x467939` jest zablokowane przez S2 (`0x44B9BD` czyta
+> `vehicletype+0x78+good*4`). Warunki i kolejność: §4.4.
 | P6 | ~~tablica kandydatów `0x45FC5A` (2 × 66 → 2 × 127 dword) + guard~~ | **OBALONE 26.11 (P-B):** tablice A/B zostają 66 (trafień ≤ 66 slotów magazynu), guard `0x0005FD04` zostaje; zmieniona tylko granica zakresu `0x35A0` → `0x6720` |
 | P7 | hooki `cnmod_hook`: offsety `unit+0x21C`, `+0x328`, `+0x430`, `revmap`, `REVMAP_COUNT` | logi sond nie pokazują OOB |
 | P8 | dane: `goodtypes.ini` do 127 rekordów, `houses.ini` `logicstock`/`logicproduction` dla nowych dóbr | `ini_normalize.py` → 0 zmian |
