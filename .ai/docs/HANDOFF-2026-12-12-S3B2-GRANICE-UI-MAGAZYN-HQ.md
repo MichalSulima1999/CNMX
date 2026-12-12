@@ -229,3 +229,24 @@ w lokalizacji A. Indeks dobra 127 pozostaje zakazany (AGENTS.md §4).
 
 **Nietknięte (zgodnie z AGENTS.md):** `jobDefaultGood 56 66`, strażnik `hook_gate_431f37`,
 guard `0x0005FD04`, nazwy DLL/katalogu/logów, indeks dobra `0x7F`.
+
+---
+
+## 8. Wynik testu w grze (12.12, sesja 23:29–23:30)
+
+**Potwierdzone przez użytkownika:** w UI smolarni (i/lub HQ) **pojawił się wiersz ze smołą**
+(T2/T3 — do potwierdzenia, który dokładnie panel i jaka ilość).
+
+| Dowód | Wartość |
+|---|---|
+| `logs/crash.txt` | **0 B** (brak crashu) |
+| `logs/etapc.log` | **7/7 wpisów** z 12.12 nałożonych: „patch 651/679 ok … 0x00097D63", „680/681 ok … 0x000A7333/0x000A7434", „682/683 ok … 0x000A7EF7/0x000A7FB3", „685 ok … 0x000A8501" |
+| `logs/cnmod_hook.log` | slot dobra 67 w smolarni: `[g431F37] universal: htype=57 good=67 -> slot=1` (×32 030) i `-> slot=2` (×7 736); w HQ: `[g431F37] universal: htype=1 good=67 -> slot=50` (×13 948); pozostałe typy budynków → `NOT FOUND` (brak slotu — poprawne, smoła jest tylko w HQ i smolarni) |
+| transport | `[fc5a] unit=… job=24 b34=0 htype=1 bld2c=3 -> 1 good=67` — **planista (tragarz, job 24) wybrał smołę na transport do HQ**; bramka `[cmp-gate] caller=0045fcbd htype=1 good=67 flag=0 -> 1` |
+
+**Znaczenie:** dla dobra 67 działają dziś: nazwa, produkcja, slot magazynu, transport
+przez planistę i (od 12.12) **widoczność w UI**. Nadal otwarte dla smoły: ikona
+(świadomie), `landscapetype` (upuszczanie → drewno, świadomie).
+**To nie oznacza odblokowania puli 1..126** — patrz `LIMIT-DOBR.md` §3 (warstwy 4c/8/11:
+S2 `vehicletype`, S4 pętle `0x37`, format zapisu).
+
