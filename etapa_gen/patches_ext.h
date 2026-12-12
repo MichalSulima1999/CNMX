@@ -858,7 +858,7 @@ static const Patch PATCHES[] = {
     { 0x00031F84, 0, 1, { 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "P-B 2026-11-26: akcesor +0x430 (licznik slotu) - granica dobra 0x43 -> 0x7F (dobra 0..126)" },
     { 0x00031FAB, 0, 1, { 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "P-B 2026-11-26: akcesor +0x538 (ostatnia ilosc) - granica dobra 0x43 -> 0x7F (dobra 0..126)" },
     { 0x00031FD2, 0, 1, { 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "P-B 2026-11-26: zapis +0x538 - granica dobra 0x43 -> 0x7F (dobra 0..126)" },
-    { 0x00097D63, 0, 1, { 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "FUN_00497bc8: lista dobr ze stockiem (magazyn) 0x42 -> 0x43 (wegiel 66)" },
+    { 0x00097D63, 0, 1, { 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S3-B2 2026-12-12: FUN_00497BC8 etykieta produkcji nad budynkiem - granica 0x43 -> 0x7F (dobra 0..126; smola 67 w etykiecie)" },
     { 0x00014955, 0, 1, { 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "wegiel 66: cmp 0x42 -> 0x43 @ 0x00014955" },
     { 0x0001575F, 0, 1, { 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "wegiel 66: cmp 0x42 -> 0x43 @ 0x0001575F" },
     { 0x0001578E, 0, 1, { 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "wegiel 66: cmp 0x42 -> 0x43 @ 0x0001578E" },
@@ -886,7 +886,7 @@ static const Patch PATCHES[] = {
     { 0x000BC03B, 0, 1, { 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "PRZYWRACANE 0x42 (2026-11-10): f4BB0E9 - to nie limit petli, tylko lancuch rownosci id (cmp edi,0x42 / cmp edi,0x53); 0x43 zmienial semantyke" },
     { 0x000BD6C4, 0, 1, { 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "wegiel 66: cmp 0x42 -> 0x43 @ 0x000BD6C4" },
     { 0x0005CBF8, 0, 1, { 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "FUN_0045CBBE: kategoryzacja dobra 0x37 (55) -> 0x43 (67): wegiel 66 -> kategoria 5 (animacja niesienia)" },
-    { 0x00097D63, 0, 1, { 0x43, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "magazyn FUN_00497BC8: cmp 0x42 -> 0x43 (dobro 66 wegiel widoczny w zakladkach magazynu)" },
+    { 0x00097D63, 0, 1, { 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S3-B2 2026-12-12: magazyn FUN_00497BC8 - cmp 0x43 -> 0x7F (dobra 0..126 w etykiecie produkcji budynku)" },
     /* --- WEGIEL 66: PANEL BUDYNKU / MAGAZYNU (lista logicstock) ----------------
        FUN_004a693b (renderer panelu budynku: zakladki 5 = zapasy, 6 = szczegoly
        zapasow) oraz FUN_004a76fd (budowa zawartosci zakladek) iteruja liste
@@ -900,11 +900,25 @@ static const Patch PATCHES[] = {
        filtra. Probne "wewnetrzne" patche 0x000A8022 / 0x000A80FC / 0x000A81FA /
        0x000A82C6 trafialy w srodek cudzych instrukcji (0x000A82C6 to bajt ModRM
        `MOV EBX,ECX` na poczatku funkcji 0x000A82BC) i powodowaly crash
-       `AV: READ @ 0xFFFFFF80` przy kliknieciu budynku. NIE PRZYWRACAC. */
-    { 0x000A7333, 0, 1, { 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "MAGAZYN FUN_004a693b zakladka 5 (zapasy): filtr dobra <=0x37 -> <=0x42 (wegiel 66)" },
-    { 0x000A7434, 0, 1, { 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "MAGAZYN FUN_004a693b zakladka 6 (szczegoly zapasow): filtr dobra <=0x37 -> <=0x42 (wegiel 66)" },
-    { 0x000A7EF7, 0, 1, { 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "MAGAZYN FUN_004a76fd zakladka 5: filtr logicstock <=0x37 -> <=0x42 (wegiel 66)" },
-    { 0x000A7FB3, 0, 1, { 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "MAGAZYN FUN_004a76fd zakladka 6: filtr logicstock <=0x37 -> <=0x42 (wegiel 66)" },
+       `AV: READ @ 0xFFFFFF80` przy kliknieciu budynku. NIE PRZYWRACAC.
+
+       S3-B2 (2026-12-12, uzgoda uzytkownika): granice podniesione z 0x42 na
+       0x7E (dobra 1..126) - w czterech miejscach. Wymagane, bo smola (67)
+       byla odrzucana przez `CMP reg,0x42 / JG` (węgiel 66 przechodził, smoła 67
+       nie). Polarność flagi logicstock (bajt wpisu +8) jest ODWROTNA w tych
+       dwóch funkcjach:
+         - FUN_004a693b zakladka 5 rysuje gdy flaga != 0 (0x4A7362/0x4A7365),
+         - FUN_004a693b zakladka 6 rysuje gdy flaga == 0 (0x4A7468/0x4A746B),
+         - FUN_004a76fd zakladki 5 i 6 rysuja gdy flaga == 0 (0x4A7EFD/0x4A7F00,
+           0x4A7FB9/0x4A7FBC).
+       Dane: HQ ma logicstock 66/67 z flaga 1 (widoczne w panelu budynku),
+       smolarnia (htype 57) ma logicstock 67 15 0 (flaga 0 - widoczne w siatce
+       zapasow). Wartość 0x7E to ostatnie dobre (126); indeks dobra 127 (0x7F)
+       pozostaje zakazany (AGENTS.md). */
+    { 0x000A7333, 0, 1, { 0x7E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S3-B2 2026-12-12: MAGAZYN FUN_004a693b zakladka 5 (zapasy): filtr dobra <=0x42 -> <=0x7E (dobra 1..126; smola 67)" },
+    { 0x000A7434, 0, 1, { 0x7E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S3-B2 2026-12-12: MAGAZYN FUN_004a693b zakladka 6 (szczegoly zapasow): filtr dobra <=0x42 -> <=0x7E (dobra 1..126; smola 67)" },
+    { 0x000A7EF7, 0, 1, { 0x7E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S3-B2 2026-12-12: MAGAZYN FUN_004a76fd zakladka 5: filtr logicstock <=0x42 -> <=0x7E (dobra 1..126; smola 67)" },
+    { 0x000A7FB3, 0, 1, { 0x7E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S3-B2 2026-12-12: MAGAZYN FUN_004a76fd zakladka 6: filtr logicstock <=0x42 -> <=0x7E (dobra 1..126; smola 67)" },
     { 0x00031A92, 0, 1, { 0x7F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "P-B 2026-11-26: FUN_00431A83 akcesor ilosci dobra (float) - granica 0x43 -> 0x7F (dobra 0..126)" },
     /* --- PANEL HQ "NAJWIEKSZA ILOSC SUROWCOW" (grupa 0 = this+0x180) ----------
        FUN_004a847a buduje grupe 0 jako liste (good, ilosc) dla dobr obecnych w
@@ -913,8 +927,14 @@ static const Patch PATCHES[] = {
        (<=66) wlacza wegiel 66 do sortowanej listy. Bez tego dobro 66 trafialo do
        grupy 0 tylko przez hook_catbuild (dopisywane na koniec, bez sortowania i bez
        warunku qty>0) - dlatego bylo widoczne przy 0 i zawsze na dole.
-       Hook cnmod_hook NIE dopisuje juz dobr kategorii 0 (patrz hook_catbuild). */
-    { 0x000A8501, 0, 1, { 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "PANEL HQ max surowce: FUN_004a847a granica dobr 0x37 -> 0x42 (wegiel 66 w sortowanej liscie qty>0)" },
+       Hook cnmod_hook NIE dopisuje juz dobr kategorii 0 (patrz hook_catbuild).
+
+       S3-B2 (2026-12-12, uzgoda uzytkownika): granica podniesiona z 0x42 na
+       0x7E (petla skanuje dobra 1..126) - smola (67) w Kwaterze Glownej ma
+       logicstock 67 150 1, wiec trafia do sortowanej listy "najwieksza ilosc"
+       (tylko gdy qty != 0). UWAGA: w grupie 0 liczy sie qty, a smola w HQ
+       startuje od 0 - po dostarczeniu przez tragarza pojawia sie w liscie. */
+    { 0x000A8501, 0, 1, { 0x7E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S3-B2 2026-12-12: PANEL HQ max surowce: FUN_004a847a granica dobr <=0x42 -> <=0x7E (dobra 1..126; smola 67 w sortowanej liscie qty>0)" },
     /* --- STOSY WEGLA PRZY BUDYNKACH (2026-11-10) -----------------------------
        f430FDA (posadowienie budynku) trzyma na stosie tablice zebranych dobr:
        sub esp,0x108, baza ebp-0x108 = DOKLADNIE 66 dwordow (0..65).
