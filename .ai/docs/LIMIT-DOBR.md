@@ -273,15 +273,44 @@ Dowody z disasm (pełne fragmenty: [`HANDOFF-2026-12-12-S4-AUDYT-TOOLKIT-M0.md`]
 | druga AI tragarza `FUN_00467617` | pętla `0..0x37`; woła `0x44B9AB → 0x44B9BD`, które czyta `vehicletype+0x78+good*4` (66 dwordów) | dla `good ≥ 56` odczyt poza tablicą — **nie podnosić przed S2** |
 
 **Blokada danych (ważniejsza niż kod):** `landscapetype` nie jest unikalny —
-drewno (5) i smoła (67) mają **tag 7**, a dobra 57–65 mają **tag 1**.
+drewno (5) i smoła (67) mają **tag 7**, a dobra 57–65 tag **1**.
 Podniesienie pętli bez zmiany danych przemapowałoby tag 7 na smołę i zepsuło
 drewno. Kolejność prac S4: **(1) unikalne `landscapetype` w danych, (2) pętla
 `0x412B98`, (3) tablica konstruktora, (4) audyt 15 czytelników `0x510C60`,
 (5) druga AI tragarza dopiero po S2.**
 
+### 4.4a. Etap S4a — wdrożony 13.12.2026 (kod gotowy, test w grze pending)
+
+Pełny opis: [`HANDOFF-2026-12-13-S4a-STOSY-DOBRA-67.md`](HANDOFF-2026-12-13-S4a-STOSY-DOBRA-67.md).
+Tabela `etapa_gen/patches_ext.h`: **889 → 903 wpisów** (94 nowe); `EtapC.dll` 113 664 B,
+SHA256 `357F4BC9…6B7858`; `cnmod_hook.dll` nietknięty.
+
+| co | wartość docelowa | miejsca |
+|---|---|---|
+| rekord stosu dobra `0x512750` | `0x184 → 0x278` (spis 66 → **127** dwordów) | 66 × `imul`, 3 × `add`, `mov ebp`, `push` (memset rekordu) |
+| pula stosów | `0x25E40 → 0x62800` (400 × `0x278`) | `0x4267AA` |
+| `memset` spisu dobr | `0x108 → 0x1FC` | `0x4473BB` |
+| 2 × stride w dwordach | `imul 0x61 → 0x9E` (imm8 nie mieści) | patch `E9` `0x41BC35` / `0x41BCB0` → cave `0x4F2650` / `0x4F2670` |
+| mapa krajobrazu `0x510C60` | pętla 0..126, **tylko `tag >= 2`** | patch `E9` `0x412B89` (20 B) → cave `0x4F2680` (30 B) |
+| ramka `FUN_00430FDA` | `sub esp 0x108 → 0x1FC`, 3 × `-0x1FC`, pętla `0x42 → 0x7F` | `0x430FDF`, `0x4310D1/120/185`, `0x4311B0` |
+| `FUN_00452C34` (memset tablicy per dobro) | `push 0x108 → 0x1FC` | `0x452C3C` |
+
+Dane (poza gitem, z backupami `*.bak_s4a_20261213_*`):
+`goodtypes.ini` — 56→`landscapetype 89`, 64→`90`, 67→`91` (+ `landscapeTo* 91`);
+`landscapetypes.cif` — typy 89/90/91 (kopia wzorca typu 88, `transition 3 <typ> 2 -1 <good>`);
+`landscapes.cif` — sterty `textile/saltpeter/tar pile 01` (palety `goods_leather`/`goods_stone`/`goods_wood`, **zero nowych assetów**);
+`landscape_good_map.ini` — `89 = 56`, `90 = 64`, `91 = 67`.
+
+Skutek na mapie `0x510C60`: `map[88]=66`, `map[89]=56`, `map[90]=64`, `map[91]=67`
+(wcześniej same tagi 88..91 = 0). Tagi 0/1 nie są nadpisywane (decyzja użytkownika 13.12);
+`map[0]` zmienia się 51 → 0 (51 było artefaktem rekordu „bread” z `landscapetype 0`).
+
+**Nadal otwarte:** test w grze S4a (§7 handoffu), **S3-B1** (`unit+0x21C`) — test pending,
+**S2** (`vehicletype`), **S4b** (druga AI tragarza `0x467939`, zablokowana przez S2).
+
 ---
 
-## 5. Stan danych (23.11.2026)
+## 5. Stan danych (13.12.2026)
 
 - `Data/logic/goodtypes.ini`: 70 rekordów `[goodtype]`, **65 unikalnych `type`**, zakres 1..67.
   Duplikaty `type`: 27 (`beer`/`wine`), 49 (`cannon`/`ammunition`/`gunpowder`),
@@ -289,6 +318,11 @@ drewno. Kolejność prac S4: **(1) unikalne `landscapetype` w danych, (2) pętla
   `type 66` = `coal`, `type 67` = `tar` (**w wanilii bez budynku produkującego**; w sesji
   02–03.12 nałożone **tymczasowe** dane testowe dla 67, poza commitem, z backupami
   `*.bak_test67_20261202-174859`).
+  **13.12 (S4a):** `landscapetype` przemapowane na tagi unikalne —
+  56 textile → **89**, 64 saltpeter → **90**, 67 tar → **91** (było 80/85/**7**, czyli
+  kolizje z `cadaver_meat` / `chest_wooden` / `wood`); tar dostał też
+  `landscapeToHarvest/Pickup/Store 91` + `atomicForHarvesting 24`.
+  Backup: `goodtypes.ini.bak_s4a_20261213_230351`.
 - `CN.PLMOD/types/houses.ini`: 57 bloków `[logichousetype]`, 408 `logicstock` (max good 66),
   66 `logicproduction` (max good 66). Znaczenie obu list:
   [`PRODUKCJA-WIELOTOWAROWA.md`](PRODUKCJA-WIELOTOWAROWA.md) §5.
@@ -336,9 +370,16 @@ Kolejność (każdy krok z osobnym testem; **nie robić wszystkiego naraz**):
 | P4 | granice `0x43` → `0x7F` (~44 wpisy) | audyt: 0 z 44 pozostało na `0x43` tam, gdzie trzeba `0x7F` |
 | P5 | pętle `0x37` → `0x7F` (`0x412B98`, `0x415149`, `0x467939`, kategoria `0x45CB72`/`0x45CC7B`) | krajobraz dobra 67 rejestrowany; `logicgood` pojazdu akceptuje 67; AI tragarza widzi 67..126 |
 
-> **Aktualizacja 12.12.2026:** P5 **nie może** być wykonane jako pierwsze.
+> **Aktualizacja 13.12.2026 (S4a):** `0x412B98` **ZROBIONE** (code cave `0x4F2680`,
+> 0..126, zapis tylko dla `tag >= 2`) po unikalnych `landscapetype` w danych
+> (56→89, 64→90, 67→91; typy krajobrazu 89/90/91 dodane w `landscapetypes.cif`,
+> sterty w `landscapes.cif`). Równolegle: rekord stosu `0x184 → 0x278` (spis 127 dwordów),
+> pula `0x62800`, ramka `FUN_00430FDA` do `0x1FC` z pętlą `0x7F`.
+> Tabela **903 wpisów**; **test w grze pending** (§4.4a + handoff 13.12).
+> Do zrobienia w ramach P5: `0x467939` (druga AI tragarza) — **nadal zablokowane przez S2**.
+> **Aktualizacja 12.12.2026:** P5 nie może być wykonane jako pierwsze.
 > `0x412B98` wymaga najpierw unikalnych `landscapetype` w danych (drewno i smoła
-> mają dziś tag 7), a `0x467939` jest zablokowane przez S2 (`0x44B9BD` czyta
+> miały ten sam tag 7), a `0x467939` jest zablokowane przez S2 (`0x44B9BD` czyta
 > `vehicletype+0x78+good*4`). Warunki i kolejność: §4.4.
 | P6 | ~~tablica kandydatów `0x45FC5A` (2 × 66 → 2 × 127 dword) + guard~~ | **OBALONE 26.11 (P-B):** tablice A/B zostają 66 (trafień ≤ 66 slotów magazynu), guard `0x0005FD04` zostaje; zmieniona tylko granica zakresu `0x35A0` → `0x6720` |
 | P7 | hooki `cnmod_hook`: offsety `unit+0x21C`, `+0x328`, `+0x430`, `revmap`, `REVMAP_COUNT` | logi sond nie pokazują OOB |

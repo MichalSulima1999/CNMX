@@ -128,17 +128,33 @@ obsługuje dóbra **0..126**. `revmap` (`+0x37C`) i `prodmap` (`+0x4D8`) zamieni
 Generator + weryfikacja: `.ai/scripts/gen_phase2_s1.py` (`--verify` = 13/13),
 test układu: `.ai/scripts/test_phase2_s1_layout.py`. Szczegóły: `LIMIT-DOBR.md` §3a.
 
+**Phase 2 / etap S4a (13.12) — KOD + DANE gotowe, test w grze do zrobienia:**
+rekord stosów dobra `0x512750` `0x184→0x278` (spis 66 → **127** dwordów), pula
+`0x25E40→0x62800`, `memset` spisu `0x108→0x1FC`, 2 × `imul 0x61→0x9E` przez code cave
+(`0x4F2650`/`0x4F2670` + patch `E9` `0x41BC35`/`0x41BCB0`), pętla mapy krajobrazu
+`0x412B89` → cave `0x4F2680` (0..126, zapis tylko dla `tag >= 2`), ramka `FUN_00430FDA`
+(`sub esp 0x1FC`, 3 × `-0x1FC`, pętla `cmp 0x7F`) + `FUN_00452C34` `push 0x1FC`.
+Dane: `goodtypes.ini` 56→`landscapetype 89`, 64→`90`, 67→`91`; `landscapetypes.cif`
+typy 89/90/91; `landscapes.cif` sterty 89/90/91 (zero nowych assetów);
+`landscape_good_map.ini` `89=56`, `90=64`, `91=67`. 94 nowe wpisy
+(`etapa_gen/patches_ext.h`, 889 → **903**), `EtapC.dll` 113 664 B
+(SHA256 `357F4BC9AD2CE32F11158E107D9D65722B79957502692B52433F37EDE46B7858`).
+Generatory: `.ai/scripts/gen_phase2_s4a.py`, `.ai/scripts/gen_s4a_landscape_data.py`.
+Szczegóły: `.ai/docs/HANDOFF-2026-12-13-S4a-STOSY-DOBRA-67.md`, `LIMIT-DOBR.md` §4.4a.
+
 **Otwarte:** duplikaty `type` 27/49/59/60 w `goodtypes.ini`, precedencja `.ini` vs `.cif`
 w nazwach, nazwa assetu `wonder semiramis schr…` (uszkodzona we wszystkich backupach),
-**test w grze dla S1**, oraz Phase 2: **S2** (`vehicletype` — trzy tablice per-dobro
+**testy w grze: S1, S4a, S3-B1** (`unit+0x21C` — blokuje transport dóbr 67..126),
+oraz Phase 2: **S2** (`vehicletype` — trzy tablice per-dobro
 `+0x2C`/`+0x78`/`+0x184` + statyczna tabela dóbr handlowych w `.rdata` `0x4F6590`;
-40–60 patchów, patrz `LIMIT-DOBR.md` §3b), **S3** (`unit+0x21C` 66 → 127 — blokuje transport
-dóbr 67..126 przez tragarzy; wymaga audytu formatu zapisu), **S4** (~40 granic `0x43` → `0x7F`).
+40–60 patchów, patrz `LIMIT-DOBR.md` §3b), **S4b** (druga AI tragarza `0x467939` —
+zablokowana przez S2).
 Transport działa dla **całej puli 1..66**; nowy surowiec ≤ 66 wymaga tylko danych
 (`logicstock` + `logicproduction`), bez zmian w kodzie.
 
-**Następny krok:** dokończyć Phase 2 (S2/S3/S4) albo — po zielonym świetle użytkownika —
-M0 narzędzia GUI (web UI, osobne repo `cnmx-toolkit`, read-only). `modkit.py` jest
+**Następny krok:** **test w grze S4a** (8 kryteriów w handoffie 13.12 §7), potem
+S3-B1 (blokuje transport smoły) i S2; równolegle — po zielonym świetle użytkownika —
+M1 narzędzia GUI (`cnmx-toolkit`, read-only = M0 gotowy). `modkit.py` jest
 zamrożonym prototypem.
 
 ## 10. Szybka ściąga adresów
