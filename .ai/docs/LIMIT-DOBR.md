@@ -308,6 +308,27 @@ Skutek na mapie `0x510C60`: `map[88]=66`, `map[89]=56`, `map[90]=64`, `map[91]=6
 **Nadal otwarte:** test w grze S4a (§7 handoffu), **S3-B1** (`unit+0x21C`) — test pending,
 **S2** (`vehicletype`), **S4b** (druga AI tragarza `0x467939`, zablokowana przez S2).
 
+#### 4.4a.1. Zgodność zapisów po S4a — **migracja w `cnmod_hook`** (14.12.2026)
+
+**Format zapisu puli stosów przechowuje stride rekordu w pliku** (blok `"agdx"`/`"ahax"`,
+nagłówek 0x18 B = `[count, stride, …]`). Loader `FUN_00430d1b` (`0x430D1B`) czyta stride
+**z pliku** i adresuje rekordy jako `baza + stride*index`; zapis `FUN_00430dd0` zapisuje
+`this+0x08`. ⇒ **zmiana stride'u unieważnia stare zapisy** (ten sam mechanizm co dla puli
+`unit`, `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md`).
+
+Skutek S4a: zapisy z `0x184`/`0x188` wczytywały się pod starym offsetem, a kod gry czytał
+rekordy pod `0x278` → śmieciowy indeks dziecka → crash `0x447333` (`ESI=0x7DD20EF0`;
+`baza + 2621909*0x278`). Diagnoza i dowody: [`HANDOFF-2026-12-14-CRASH-SAVE-STOSY-S4A.md`](HANDOFF-2026-12-14-CRASH-SAVE-STOSY-S4A.md).
+
+**Naprawa (logika wczytania → `cnmod_hook`, `EtapC` nietknięty):** hook `FUN_0042688a`
+(`0x42688A`) — jeśli `this+0x08` ∈ {`0x184`, `0x188`}, rekordy są przenoszone na `i*0x278`
+(prefiks + wyzerowany ogon — stary rekord jest prefiksem nowego), a `this+0x08` ustawiane
+na `0x278` (następny zapis już w nowym formacie). Test: `.ai/scripts/test_save_migration.py`.
+
+**Reguła na przyszłość:** każda zmiana **stride'u rekordu zapisywanego do pliku** unieważnia
+wcześniejsze zapisy — trzeba albo napisać migrację (jak wyżej), albo wersjonować format.
+
+
 ---
 
 ## 5. Stan danych (13.12.2026)

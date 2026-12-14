@@ -144,6 +144,7 @@ static const uintptr_t VA_GSMX_NEW        = 0x4190AE; // thiscall() -> twórca s
 static const uintptr_t VA_GSMX_LOAD       = 0x41912C; // thiscall(reader) ret 4 -> load-constructor gsmx
 static const uintptr_t VA_SAVE_LOADER     = 0x425EC5; // cdecl(reader, uchar) - loader zapisu (petla chunkow)
 static const uintptr_t VA_CHUNK_READ      = 0x42A28D; // thiscall(reader) -> naglowek "hoix"+class id
+static const uintptr_t VA_STACK_POOL_LOAD = 0x42688A; // thiscall(reader) ret 4 - loader puli stosow (FUN_0042688a)
 static const uintptr_t VA_DRAW_BUILDING   = 0x4B74C8; // thiscall(a,b) ret 8 - rysowanie budynku (uzywa gsmx)
 static const uintptr_t VA_DAT_WORLD_FLAG  = 0x5109F0; // byte: 1 = swiat zainicjowany
 static const uintptr_t VA_DAT_GSMX        = 0x5116D4; // ptr: singleton gsmx
@@ -1852,6 +1853,81 @@ static unsigned char __fastcall hook_chunk_read(void* self, void* edx)
     return r;
 }
 
+// ============================================================================
+// 2026-12-14: MIGRACJA STARYCH ZAPISOW - pula stosow dóbr (0x512750)
+// ============================================================================
+// Dlaczego to musi byc: format zapisu puli stosow PRZYCHOWUJE rozmiar rekordu
+// w pliku:
+//   blok "agdx" -> count, blok "ahax" -> naglowek 0x18 B = [count, stride, ...]
+// Loader (FUN_00430d1b) czyta stride Z PLIKU i adresuje rekordy jako
+//   baza + stride*index, a zapis (FUN_00430dd0) zapisuje this+0x08 (stride).
+// S4a (13.12) zmienil rekord stosu 0x184/0x188 -> 0x278 (naglowek 0x7C + spis
+// dobr 66/67 -> 127 dwordow; spis jest na koncu rekordu), a kod gry adresuje
+// rekordy stride'em 0x278. Stare zapisy wczytaja sie pod starym stride'em,
+// wiec rekord czytany pod 0x278 trafia w SMIECI - w symulacji user_005.sav
+// rekord 8 daje kidcnt=21 i indeks dziecka 2621909, a kod liczy
+//   baza + 2621909*0x278 = 0x7DD20EF0
+// co jest dokladnie adresem z logs/crash.txt (EIP 0x447333, ESI=0x7DD20EF0).
+// Stary uklad jest PREFIXEM nowego (naglowek 0x7C + spis na koncu), wiec
+// migracja = przeniesienie prefiksu na nowy offset + wyzerowanie ogona.
+// To jest logika wczytania zapisu -> cnmod_hook (EtapC = dane/limity).
+// ============================================================================
+static const uint32_t STACK_RECORD_SIZE_NEW = 0x278; // 0x7C + 127*4 (S4a)
+static const uint32_t STACK_RECORD_SIZE_184  = 0x184; // wanilia: spis 66 dwordow
+static const uint32_t STACK_RECORD_SIZE_188  = 0x188; // po 17.11: spis 67 dwordow
+static const uint32_t STACK_POOL_MAX_RECS    = 400;   // liczba rekordow puli
+
+typedef void* (__thiscall *FnStackPoolLoad)(void* self, void* reader);
+static FnStackPoolLoad o_stack_pool_load = nullptr;
+static uint64_t g_nStackPoolLoad = 0, g_nStackPoolMigrated = 0;
+
+static void* __thiscall hook_stack_pool_load(void* self, void* reader)
+{
+    // Oryginal konczy sie `ret $0x4` (sprzata argument ze stacku) - ten sam
+    // thiscall, wiec stos jest zbalansowany (detour `ret 4` + oryginal `ret 4`).
+    // Oryginal zwraca `this` (menedzer) w EAX - detour zwraca to samo.
+    if (!o_stack_pool_load) return self;
+    void* ret = o_stack_pool_load(self, reader);
+    g_nStackPoolLoad++;
+    if (!self) return ret;
+    uint32_t* mgr = (uint32_t*)self;
+    uint32_t       count     = mgr[1];               // this+0x04 - liczba rekordow
+    uint32_t       oldStride = mgr[2];               // this+0x08 - stride Z PLIKU
+    unsigned char* pool      = (unsigned char*)mgr[7]; // this+0x1C - baza puli
+
+    if (oldStride == 0) {
+        clog("[save] pula stosow: brak bloku w zapisie (stride=0) - pomijam\n");
+        return ret;
+    }
+    if (oldStride == STACK_RECORD_SIZE_NEW) {
+        clog("[save] pula stosow: stride 0x278 (zapis aktualny) - bez migracji\n");
+        return ret;
+    }
+    if (oldStride != STACK_RECORD_SIZE_184 && oldStride != STACK_RECORD_SIZE_188) {
+        clog("[save] BLAD pula stosow: nieznany stride 0x%X w zapisie (pula=%p count=%u)\n",
+             oldStride, (void*)pool, count);
+        return ret;
+    }
+    if (!pool || count == 0 || count > STACK_POOL_MAX_RECS) {
+        clog("[save] BLAD pula stosow: migracja niemozliwa (pula=%p count=%u stride=0x%X)\n",
+             (void*)pool, count, oldStride);
+        return ret;
+    }
+    // Migracja: rekord i z i*old -> i*0x278, ogon (nowe sloty spisu) = 0.
+    // Idziemy od konca: nowy offset >= stary, wiec zrodlo nie jest niszczone.
+    for (int i = (int)count - 1; i >= 0; --i) {
+        unsigned char* dst = pool + (size_t)i * STACK_RECORD_SIZE_NEW;
+        unsigned char* src = pool + (size_t)i * oldStride;
+        memmove(dst, src, oldStride);
+        memset(dst + oldStride, 0, STACK_RECORD_SIZE_NEW - oldStride);
+    }
+    mgr[2] = STACK_RECORD_SIZE_NEW;   // manager zapisze juz rekordy 0x278
+    g_nStackPoolMigrated++;
+    clog("[save] pula stosow: MIGRACJA stride 0x%X -> 0x%X (%u rekordow)\n",
+         oldStride, STACK_RECORD_SIZE_NEW, count);
+    return ret;
+}
+
 // 0x4B74C8 - rysowanie budynku (thiscall 2 arg., ret 8); uzywa gsmx bez null-checku.
 // Zabezpieczenie diagnostyczne: gdy gsmx == NULL -> pomijamy rysowanie (bez crashu).
 typedef void (__fastcall *FnDrawBuilding)(void*, void*, void*, void*);
@@ -2390,6 +2466,8 @@ ok &= install_one("gsmx_new(4190AE)",   VA_GSMX_NEW,   (LPVOID)&hook_gsmx_new,  
 ok &= install_one("gsmx_load(41912C)",  VA_GSMX_LOAD,  (LPVOID)&hook_gsmx_load,  (LPVOID*)&o_gsmx_load);
 ok &= install_one("save_loader(425EC5)",VA_SAVE_LOADER,(LPVOID)&hook_save_loader,(LPVOID*)&o_save_loader);
 ok &= install_one("chunk_read(42A28D)", VA_CHUNK_READ, (LPVOID)&hook_chunk_read, (LPVOID*)&o_chunk_read);
+// 2026-12-14: migracja starych zapisow - rekord stosu 0x184/0x188 -> 0x278 (S4a).
+ok &= install_one("stack_pool_load(42688A)", VA_STACK_POOL_LOAD, (LPVOID)&hook_stack_pool_load, (LPVOID*)&o_stack_pool_load);
 ok &= install_one("draw_building(4B74C8)", VA_DRAW_BUILDING,(LPVOID)&hook_draw_building,(LPVOID*)&o_draw_building);
 ok &= install_one("init_landscape_table(412b62)", VA_INIT_LANDSCAPE_TABLE, (LPVOID)&hook_init_landscape_table, (LPVOID*)&o_init_landscape_table);
 // ------ koniec diagnostyki ------
@@ -2460,6 +2538,8 @@ static void shutdown_hooks()
          (unsigned long long)g_nCmpGate);
     clog("[exit] cmd435554: calls=%llu log=%llu\n",
          (unsigned long long)g_nCmdAt, (unsigned long long)g_nCmdAtLog);
+    clog("[exit] save: stack_pool_load=%llu migracje=%llu\n",
+         (unsigned long long)g_nStackPoolLoad, (unsigned long long)g_nStackPoolMigrated);
     // DIAGNOSTYKA STOSOW WEGLA (2026-11-10) - USUNIETA
     // clog("[exit] stosy na mapie: around=%llu one=%llu (wegiel: around=%llu one=%llu) par=%u\n",
     //      (unsigned long long)g_nDropAround, (unsigned long long)g_nDropOne,
