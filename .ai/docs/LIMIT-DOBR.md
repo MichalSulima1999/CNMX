@@ -328,6 +328,38 @@ na `0x278` (następny zapis już w nowym formacie). Test: `.ai/scripts/test_save
 **Reguła na przyszłość:** każda zmiana **stride'u rekordu zapisywanego do pliku** unieważnia
 wcześniejsze zapisy — trzeba albo napisać migrację (jak wyżej), albo wersjonować format.
 
+#### 4.4a.2. Wycofanie dobra testowego 67 (smoła/tar) — 14.12.2026
+
+Dobro 67 (`tar`) było **dobrem testowym** (sesja 02–06.12, oznaczenia „TEST N") i zostało
+**wycofane z moda** na życzenie użytkownika („przywrócić węgiel zamiast smoły").
+Pełny opis: [`HANDOFF-2026-12-14-WYCOFANIE-SMOLY-PRZYWRACENIE-WEGLA.md`](HANDOFF-2026-12-14-WYCOFANIE-SMOLY-PRZYWRACENIE-WEGLA.md).
+
+| co | przed | po |
+|---|---|---|
+| `goodtypes.ini` typ 67 | `landscapetype 91` + `landscapeToHarvest/Pickup/Store 91`, `atomicForHarvesting 24` | **`landscapetype 1`**, bez pól harvestu (dobro martwe) |
+| `landscapetypes.cif` | typ 91 (`tar`, `transition 3 91 2 -1 67`) | **brak** (zostają 89/90) |
+| `landscapes.cif` | sterta `tar pile 01` (`LogicType 91`) | **brak** |
+| `landscape_good_map.ini` | `91 = 67` | **brak** (zostaje `88 = 66`) |
+| `houses.ini` (CN.PLMOD) | HQ `logicstock 67 150 1`; smolarz `logicproduction 67` + `logicstock 67 15 0` | **węgiel**: `logicstock 66 150 1`; smolarz `logicproduction 66` + `logicstock 66 15 0` |
+| `tribetypes.ini` (CN.PLMOD) | `allowgood 67` ×5, `jobEnablesGood 56 67` ×5, `toProduceGoodNeedHouse 67 57` ×5 | **brak** (plik = bajt w bajt `CN.PLMOD2` z 20.10) |
+| `goodcategories.ini` | `67 = 3` | **brak** (zostaje `66 = 3`) |
+| `strings\gameobjects\goods.ini` | `stringn 67 "Smoła"` | **brak** (zostaje `stringn 66 "Węgiel"`) |
+
+**Uwaga techniczna (ważne przy ponownym włączaniu dobra 67):** waniliowe
+`landscapetype 7` dobra 67 **koliduje z drewnem** (good 5). Po S4a pętla mapy
+(`cave 0x4F2680`) robi `map[landscapetype] = good` dla slotów 0..126 i tagów ≥ 2,
+więc `landscapetype 7` ⇒ **`map[7] = 67` ⇒ sterty drewna oddawałyby smołę**.
+Dlatego dobr 67 ma teraz `landscapetype 1` (tag „void", pomijany przez cave — wzorzec
+dóbr waniliowych 57..63/65). Przy ponownym włączaniu dobra > 66 trzeba nadać mu
+**unikalny tag ≥ 2** i utworzyć dla niego typ w `landscapetypes.cif` + stertę
+w `landscapes.cif`.
+
+**Kod Phase 2 (S4a, limit 126, rekord `0x278`) i hook migracji zapisów ZOSTAJĄ** —
+są niezależne od dóbr testowych. `EtapC` nietknięty (903 wpisy).
+
+Kontrola: `.ai/scripts/check_landscape_map.py` (mapa vs wanilia, kolizje tagów, typy/sterty
+`.cif`, spójność UI, martwe dobra testowe, `houses.ini`).
+
 
 ---
 

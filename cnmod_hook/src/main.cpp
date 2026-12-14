@@ -752,9 +752,6 @@ static uint64_t g_nCmpGate = 0;
 // Logujemy tez dobra NIEmodowane, ktore tragarz obsluguje (3=kamien, 5=drewno,
 // 6=zelazo) - bez tego nie da sie porownac "dziala" z "nie dziala".
 static uint64_t g_nG42DA65Log = 0;
-// TEST N (03.12): dobro testowe 67 ma wlasny licznik, bo glowny limit 1200
-// jest zwykle wyczerpywany przez dobro 66 (wpisane do rejestru modowanych).
-static uint64_t g_nG42DA65Log67 = 0;
 
 static int32_t __fastcall hook_gate_42da65(void* self, void* edx, int32_t good)
 {
@@ -766,15 +763,14 @@ static int32_t __fastcall hook_gate_42da65(void* self, void* edx, int32_t good)
         // caller 0x41DF96 = powrot z 0x41DF91 (podniesienie obiektu z mapy).
         // Logujemy TEN przypadek niezaleznie od dobra: jesli dobro wyszlo 0,
         // znaczy ze obiekt na komorce nie jest rozpoznany jako wegiel.
-        bool is67 = (good == 67);   // TEST N: smoła - dobro testowe
-        bool interesting = is67 ||
-                           IsModdedGood((uint32_t)good) ||
+        // 14.12.2026: usunięto gałąź testową dobra 67 (smoła wycofana z moda)
+        bool interesting = IsModdedGood((uint32_t)good) ||
                            (ujob == 24 &&
                             (good == 3 || good == 5 || good == 6 || good == 66)) ||
                            ((uintptr_t)ret == 0x41DF96);
-        bool log_it = is67 ? (g_nG42DA65Log67 < 300) : (g_nG42DA65Log < 1200);
+        bool log_it = g_nG42DA65Log < 1200;
         if (interesting && log_it) {
-            if (is67) g_nG42DA65Log67++; else g_nG42DA65Log++;
+            g_nG42DA65Log++;
             // Faza 1.6 (U1): listCount z [0x511200]+p*0x1AE08+0x6928+job*0x400+4
             uint32_t p    = *(uint32_t*)((char*)self + 0x14);
             uintptr_t tb  = *(uintptr_t*)VA_PPRODLIST;

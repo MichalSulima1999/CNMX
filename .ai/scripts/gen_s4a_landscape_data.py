@@ -1,4 +1,6 @@
-"""S4a (13.12.2026) - dane: nowe typy krajobrazu 89/90/91 + sterty.
+"""S4a (13.12.2026) - dane: nowe typy krajobrazu 89/90 + sterty.
+(14.12.2026: typ 91 = smoła/tar WYCOFANY - dobro testowe 67 usunięte z moda,
+ pozostały tylko 89 (textile) i 90 (saltpeter).)
 
 Po podniesieniu petli mapy krajobrazu (`0x412B98`, cave `0x4F2680`) mapa
 `0x510C60[landscapetype]` musi wskazywac realne dobra. W `goodtypes.ini`
@@ -8,9 +10,15 @@ kolizje tagow wygladaly tak:
     type 64 saltpeter  -> landscapetype 85  (koliduje z `chest_wooden`)
     type 67 tar        -> landscapetype  7  (koliduje z `wood`!)
 
-Po zmianie (56->89, 64->90, 67->91) tagi sa unikalne, a mapa dostaje:
-    map[88] = 66 (wegiel), map[89] = 56 (textile),
-    map[90] = 64 (saltpeter), map[91] = 67 (smola).
+Po zmianie (56->89, 64->90) tagi sa unikalne, a mapa dostaje:
+    map[88] = 66 (wegiel), map[89] = 56 (textile), map[90] = 64 (saltpeter).
+
+Dobro 67 (smoła) po wycofaniu (14.12) ma `landscapetype 1` - tag "void",
+ktory cave 0x4F2680 pomija (`cmp $0x2; jb skip`), wiec mapa nie koliduje
+z drewnem (map[7] = 5). W razie ponownego wlaczenia dobra 67 TRZEBA
+przywrocic mu unikalny tag >= 2 (np. 91) RAZEM z typem w `landscapetypes.cif`
+i sterta w `landscapes.cif` - inaczej map[7] = 67 (sterty drewna dalyby
+smole). Kontrola: `.ai/scripts/check_landscape_map.py`.
 
 Pliki:
     Data/logic/landscapetypes.cif              - semantyka typu (pole `transition`)
@@ -46,9 +54,10 @@ NEW = [
      [(5, 79), (4, 78), (3, 77), (2, 76), (1, 75)]),
     (90, "saltpeter", 64, (190, 190, 140), "saltpeter pile 01", "goods_stone",
      [(5, 19), (4, 18), (3, 17), (2, 16), (1, 15)]),
-    (91, "tar", 67, (40, 30, 20), "tar pile 01", "goods_wood",
-     [(5, 4), (4, 3), (3, 2), (2, 1), (1, 0)]),
 ]
+
+# typy wycofane 14.12.2026 - nie wolno ich odtwarzać
+WITHDRAWN = [(91, "tar (smoła)", 67, "tar pile 01")]
 
 
 def cif_to_txt(cif, txt):
@@ -150,14 +159,22 @@ def backup(path):
 
 
 def build(cif_path, block_fn, tag):
-    """Zwraca (nowy tekst, opis zmian)."""
+    """Zwraca (nowy tekst, opis zmian). Bloki juz obecne sa pomijane
+    (idempotencja --write: 13.12 skrypt byl jednorazowy)."""
     TMP.mkdir(parents=True, exist_ok=True)
     cur_txt = TMP / ("%s_cur.txt" % tag)
     cif_to_txt(cif_path, cur_txt)
     text = cur_txt.read_bytes().decode("cp1250")
     blocks = []
     for spec in NEW:
+        t, name, _good, _c, pile, _p, _f = spec
+        key = ("%%02%%type %d" % t) if tag == "lt" else ('%%02%%EditName "%s"' % pile)
+        if key in text:
+            print("   typ %d (%s) juz jest w pliku - pomijamy" % (t, name))
+            continue
         blocks += block_fn(spec)
+    if not blocks:
+        return text, text, cur_txt
     new_text = insert_blocks(text, blocks)
     return text, new_text, cur_txt
 
@@ -184,6 +201,13 @@ def cmd_verify():
             found = key in old
             print("   typ %d (%s, good %d) %s w obecnym pliku" % (
                 t, name, good, "JEST" if found else "brak -> dodajemy"))
+        # typy wycofane 14.12.2026 - nie moga juz wystepowac
+        for t, name, _good, pile in WITHDRAWN:
+            key = ("%%02%%type %d" % t) if tag == "lt" else ('EditName "%s"' % pile)
+            if key in old:
+                print("   BLAD: typ %d (%s) jest w pliku - powinien byc wycofany"
+                      % (t, name))
+                ok = False
         print()
     print("WYNIK:", "OK" if ok else "BLEDY")
     return 0 if ok else 1

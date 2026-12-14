@@ -134,13 +134,36 @@ rekord stosów dobra `0x512750` `0x184→0x278` (spis 66 → **127** dwordów), 
 (`0x4F2650`/`0x4F2670` + patch `E9` `0x41BC35`/`0x41BCB0`), pętla mapy krajobrazu
 `0x412B89` → cave `0x4F2680` (0..126, zapis tylko dla `tag >= 2`), ramka `FUN_00430FDA`
 (`sub esp 0x1FC`, 3 × `-0x1FC`, pętla `cmp 0x7F`) + `FUN_00452C34` `push 0x1FC`.
-Dane: `goodtypes.ini` 56→`landscapetype 89`, 64→`90`, 67→`91`; `landscapetypes.cif`
-typy 89/90/91; `landscapes.cif` sterty 89/90/91 (zero nowych assetów);
-`landscape_good_map.ini` `89=56`, `90=64`, `91=67`. 94 nowe wpisy
+Dane: `goodtypes.ini` 56→`landscapetype 89`, 64→`90`; `landscapetypes.cif`
+typy 89/90; `landscapes.cif` sterty 89/90 (zero nowych assetów);
+`landscape_good_map.ini` `89=56`, `90=64`. 94 nowe wpisy
 (`etapa_gen/patches_ext.h`, 889 → **903**), `EtapC.dll` 113 664 B
 (SHA256 `357F4BC9AD2CE32F11158E107D9D65722B79957502692B52433F37EDE46B7858`).
 Generatory: `.ai/scripts/gen_phase2_s4a.py`, `.ai/scripts/gen_s4a_landscape_data.py`.
 Szczegóły: `.ai/docs/HANDOFF-2026-12-13-S4a-STOSY-DOBRA-67.md`, `LIMIT-DOBR.md` §4.4a.
+
+**Crash starych zapisów po S4a (14.12) — NAPRAWIONY:** format zapisu puli stosów
+przechowuje stride rekordu w pliku (blok `"agdx"`/`"ahax"`, nagłówek 0x18 B =
+`[count, stride, …]`); loader `FUN_00430d1b` czyta stride z pliku i adresuje
+`baza + stride*index` ⇒ zmiana stride'u unieważnia stare zapisy (rekord 8 w
+`user_005.sav` → `kid0=2621909`, `baza + 2621909*0x278 = 0x7DD20EF0` = ESI z crashu
+`0x447333`). Naprawa: hook `FUN_0042688a` (`0x42688A`) w `cnmod_hook` — migracja
+prefiksu `0x184/0x188 → 0x278` (stary rekord = nagłówek 0x7C + spis 66/67 = prefiks
+nowego), rekordy od końca, `this+0x08 = 0x278` (kolejny zapis już nowy).
+`.ai/scripts/test_save_migration.py` OK. Szczegóły:
+`.ai/docs/HANDOFF-2026-12-14-CRASH-SAVE-STOSY-S4A.md`, `LIMIT-DOBR.md` §4.4a.1.
+
+**Dobro testowe 67 (smoła/tar) WYCOFANE z moda (14.12):** usunięto wszystkie dane
+smoły (`tribetypes.ini` 15 linii, `houses.ini`, `goodcategories.ini`,
+`landscape_good_map.ini`, `goodtypes.ini`, `landscapetypes.cif` typ 91,
+`landscapes.cif` sterta `tar pile 01`, polskie nazwy `stringn 67 "Smoła"`) i przywrócono
+**węgiel 66**; `tribetypes.ini` i `houses.ini` są bajt w bajt jak przed sesją testową.
+Dobr 67 ma `landscapetype 1` (tag „void" pomijany przez cave — **nie może wrócić
+waniliowe `landscapetype 7`, bo `map[7]=67` ⇒ drewno oddawałoby smołę**).
+Kod Phase 2 (S4a + migracja zapisów) **zostaje**. Kontrola:
+`.ai/scripts/check_landscape_map.py`. Szczegóły:
+`.ai/docs/HANDOFF-2026-12-14-WYCOFANIE-SMOLY-PRZYWRACENIE-WEGLA.md`,
+`LIMIT-DOBR.md` §4.4a.2.
 
 **Otwarte:** duplikaty `type` 27/49/59/60 w `goodtypes.ini`, precedencja `.ini` vs `.cif`
 w nazwach, nazwa assetu `wonder semiramis schr…` (uszkodzona we wszystkich backupach),
@@ -152,8 +175,9 @@ zablokowana przez S2).
 Transport działa dla **całej puli 1..66**; nowy surowiec ≤ 66 wymaga tylko danych
 (`logicstock` + `logicproduction`), bez zmian w kodzie.
 
-**Następny krok:** **test w grze S4a** (8 kryteriów w handoffie 13.12 §7), potem
-S3-B1 (blokuje transport smoły) i S2; równolegle — po zielonym świetle użytkownika —
+**Następny krok:** **test w grze S4a** (8 kryteriów w handoffie 13.12 §7) + test
+po wycofaniu smoły (7 kryteriów w handoffie 14.12 §6), potem
+S3-B1 i S2; równolegle — po zielonym świetle użytkownika —
 M1 narzędzia GUI (`cnmx-toolkit`, read-only = M0 gotowy). `modkit.py` jest
 zamrożonym prototypem.
 
