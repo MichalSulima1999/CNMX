@@ -165,9 +165,27 @@ Kod Phase 2 (S4a + migracja zapisów) **zostaje**. Kontrola:
 `.ai/docs/HANDOFF-2026-12-14-WYCOFANIE-SMOLY-PRZYWRACENIE-WEGLA.md`,
 `LIMIT-DOBR.md` §4.4a.2.
 
+**Crash po wyborze smolarza (15.12) — NAPRAWIONY w danych:** `EIP=0x43968A`
+(`mov al,(%esi)` w `FUN_0043967d`, pomiar szerokości tekstu), `ESI=0` = NULL.
+`0x42F710` to **GetGoodString** (manager `0x511698` = `goods.ini`; `0x42F754`/`0x5116A0`
+to nazwy **zawodów**), id = `good*2+(plural>1)`; `goods.ini` miał `stringn`/`string`
+tylko **0..66** ⇒ id **134** (dobro 67) = `-1` ⇒ NULL. Stary zapis z testu smoły ma
+`selgood=67` + `stan[67]=0x0B` (`stan[]` **nie jest przeliczany po wczytaniu** —
+`AUDYT-2026-11-25…` §10), a pętla panelu (`0x4AC6E9`, S3-B2 `0x7F`) sięga dobra 67
+⇒ NULL-deref. Naprawa: `goods.ini` + `stringn 67 "Dobra 67"` / `string "Dobra 67"`,
+nagłówek `0x89 → 0x8B`, backup `goods.ini.bak_goodsname_20261215_224143`;
+**`EtapC`/`cnmod_hook`/`patches_ext.h` (903) nietknięte**. Nowe narzędzia
+`.ai/scripts/ensure_goods_names.py`, `.ai/scripts/verify_goods_text_ids.py`.
+**Inwariant:** każde dobro, które może trafić do `selgood`/`prodmap`, musi mieć
+`stringn N` w `goods.ini` — inaczej UI dostaje NULL. Szczegóły:
+`.ai/docs/HANDOFF-2026-12-15-CRASH-SMOLARZ.md`, `LIMIT-DOBR.md` §3 (wiersz 5b).
+
 **Otwarte:** duplikaty `type` 27/49/59/60 w `goodtypes.ini`, precedencja `.ini` vs `.cif`
 w nazwach, nazwa assetu `wonder semiramis schr…` (uszkodzona we wszystkich backupach),
 **testy w grze: S1, S4a, S3-B1** (`unit+0x21C` — blokuje transport dóbr 67..126),
+**strażnik `GetGoodString` w `cnmod_hook`** (placeholder przy NULL — pytać użytkownika),
+**czyszczenie starych zapisów** (`selgood`/`stan[]` dla dóbr bez nazwy) oraz
+**przeliczanie `stan[]` po wczytaniu zapisu**,
 oraz Phase 2: **S2** (`vehicletype` — trzy tablice per-dobro
 `+0x2C`/`+0x78`/`+0x184` + statyczna tabela dóbr handlowych w `.rdata` `0x4F6590`;
 40–60 patchów, patrz `LIMIT-DOBR.md` §3b), **S4b** (druga AI tragarza `0x467939` —
@@ -175,7 +193,9 @@ zablokowana przez S2).
 Transport działa dla **całej puli 1..66**; nowy surowiec ≤ 66 wymaga tylko danych
 (`logicstock` + `logicproduction`), bez zmian w kodzie.
 
-**Następny krok:** **test w grze S4a** (8 kryteriów w handoffie 13.12 §7) + test
+**Następny krok:** **test w grze naprawy 15.12** (klik smolarza → brak crashu →
+klik „Węgiel" → `selgood=66` → **zapisać grę**, 6 kryteriów w handoffie 15.12 §5),
+potem **test w grze S4a** (8 kryteriów w handoffie 13.12 §7) + test
 po wycofaniu smoły (7 kryteriów w handoffie 14.12 §6), potem
 S3-B1 i S2; równolegle — po zielonym świetle użytkownika —
 M1 narzędzia GUI (`cnmx-toolkit`, read-only = M0 gotowy). `modkit.py` jest
