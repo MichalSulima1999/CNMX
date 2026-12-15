@@ -133,10 +133,9 @@ Po naprawie **panel nie craszuje**, ale zapis nadal ma stan z testu smoły:
 
 ## 6. Otwarte tematy (do decyzji użytkownika — zmiany behawioralne!)
 
-1. **Strażnik `GetGoodString` w `cnmod_hook`** (hook `0x42F710` → przy NULL zwraca
-   placeholder, np. `"?"`, z logiem). Zabezpiecza **każde** dobro bez nazwy
-   (68..126, każde przyszłe wycofanie dobra) — bo `FUN_0042f710` ma ~30 wywołujących,
-   a większość nie sprawdza NULL. **Pytać przed wdrożeniem** (zachowanie).
+1. ~~**Strażnik `GetGoodString`**~~ — **WDROŻONY 15.12** (użytkownik: „możemy
+   zostawić te strażniki '?'"), szczegóły i dowody w **§9**. Realizacja trafiła do
+   **`EtapC`** (a nie `cnmod_hook`) — obok już istniejącego strażnika `GetJobString`.
 2. **Czyszczenie starych zapisów** (migracja `selgood`/`stan[]` dla dóbr bez nazwy)
    — alternatywa do ręcznego kliknięcia z §4; dotyczy 5 zapisów
    `user_001..005.sav` (poza gitem).
@@ -166,3 +165,97 @@ Po naprawie **panel nie craszuje**, ale zapis nadal ma stan z testu smoły:
 copy Data\text\pol\strings\gameobjects\goods.ini.bak_goodsname_20261215_224143 Data\text\pol\strings\gameobjects\goods.ini
 ```
 (bez restartu gry — plik tekstowy czytany przy starcie).
+
+---
+
+## 9. Strażnik `GetGoodString` — WDROŻONY 15.12 (decyzja użytkownika: „zostawić '?'")
+
+### 9.1 Moduł: `EtapC`, **nie** `cnmod_hook` — uzasadnienie
+
+W `etapc/src/EtapC.cpp` istnieje już zweryfikowany strażnik o identycznej
+semantyce dla nazw **zawodów**: `hook_GetJobString` (RVA `0x2F754`, manager
+`0x5116A0` = `jobs.ini`). Getter nazw **dóbr** (`GetGoodString`, RVA `0x2F710`,
+manager `0x511698` = `goods.ini`) jest jego rodzeństwem. Oba strażniki:
+
+* dotyczą warstwy **tekstowych danych** (`goods.ini` / `jobs.ini`) — ta sama
+  klasa zadań co patche danych w EtapC,
+* dają **jeden** log (`logs/etapc.log`) i jeden wzorzec kodu,
+* kosztują **1** rebuild DLL zamiast dwóch modułów z rozproszonymi logami.
+
+`cnmod_hook.dll` **nietknięty** (17 hooków bez zmian) — ta sama zmiana nie jest
+zaimplementowana w obu warstwach (AGENTS §3).
+
+### 9.2 Kod
+
+`etapc/src/EtapC.cpp`:
+
+```c
+typedef const char* (__cdecl *t_GetGoodString)(int good, int plural);
+static t_GetGoodString p_GetGoodString = NULL;
+static unsigned g_good_null = 0;
+
+static const char* __cdecl hook_GetGoodString(int good, int plural)
+{
+    const char* r = p_GetGoodString ? p_GetGoodString(good, plural) : NULL;
+    if (r == NULL) {
+        if (g_good_null < 8 || (g_good_null % 5000) == 0) {
+            etapc_log("[EtapC] GetGoodString(good=%d,plural=%d)==NULL -> fallback \"?\" (wystapienie %u)\n",
+                      good, plural, g_good_null + 1);
+        }
+        ++g_good_null;
+        r = "?";
+    }
+    return r;
+}
+```
+
+Instalacja w `etapc_install_hooks()` — oba hooki niezależnie (błąd jednego nie
+wyłącza drugiego; wcześniej był `return` po pierwszym błędzie).
+
+### 9.3 Dowód, że NULL nie jest sygnałem „brak nazwy" (falsyfikacja)
+
+| Poziom | Metoda | Wynik |
+|---|---|---|
+| disasm | skan 6 instrukcji po **77** bezpośrednich `call 0x42F710` (induktywnych brak — tylko sam `0x42F710` wskazuje siebie) | 2 trafienia `test %eax,%eax` — **oba fałszywe**: test dotyczy wyniku `call 0x4E23CA` (porównanie nazw), nie wskaźnika nazwy (`0x4A855C`, `0x4AA5D6`) |
+| decomp | 21 funkcji przypisujących `FUN_0042f710` do zmiennej → szukaj porównań z NULL | 4 trafienia → **wszystkie aliasy, nie nazwa**: `0x4a693b:129` (`pcVar15` = `FUN_004a765f()`; nazwa dobra jest w innej gałęzi, linie 379/418), `0x4d0c76:382/395/411` (`puVar7` = `FUN_0040a28f()`, nie nazwa) |
+| semantyka | co caller robi z wynikiem | nazwa trafia do `FUN_004e5410` (tekst UI) albo `FUN_004e23ca` (porównanie) — obie **dereferencują** argumenty: `_strchr(chars, *param_1)` (`0x4E23CA`), `mov al,(%esi)` (`0x43967D`) |
+
+Wniosek: **NULL zawsze prowadził do awarii** — „?" nie zmienia logiki, tylko
+zamienia crash na tekst zastępczy. (Wniosek podważany, gdyby któryś caller
+porównywał wskaźnik nazwy z 0 — takiego nie ma.)
+
+### 9.4 Efekty uboczne (pozytywne)
+
+* `FUN_004e23ca` — sortowanie nazw dóbr (`0x4A847A`, `0x4AA543`) przy NULL
+  crashował w `0x4E23E5`; teraz dostaje „?" i sortuje normalnie.
+* Każde dobro bez wpisu w `goods.ini` (68..126, każde przyszłe wycofanie dobra)
+  przestaje być bombą NULL-deref.
+
+### 9.5 Build i artefakty
+
+| Pozycja | Wartość |
+|---|---|
+| `EtapC.dll` | **115 200 B**, SHA256 `88C77E2D4D3926E704F99321FF2F062D3E408B0359F47F95277585288D96DF81` |
+| build | `etapc\build.bat` (MinGW i686 + MinHook z `.tools`) — bez błędów i ostrzeżeń |
+| patche | `patches_ext.h` **903 wpisów, bez zmian** (`gen_phase2_s4a.py --verify` → OK, `audit_good_bounds.py` → exit 0) |
+| kolizja z hookiem | brak wpisów na RVA `0x2F710` / `0x2F754` (tylko komentarze w pliku) |
+| poprzedni DLL | `G:\Games\CnMod-backups\EtapC-20261215-231011-pre-goodstring-guard.dll` (113 664 B, SHA `357F4BC9…`) |
+| nowy DLL | `G:\Games\CnMod-backups\EtapC-20261215-231111-goodstring-guard.dll` |
+| `cnmod_hook.dll` | **nietknięty** (281 600 B, SHA `EC6B10B1…`) |
+
+### 9.6 Test w grze (kryteria + obalenie)
+
+| # | Kryterium | Obalenie |
+|---|---|---|
+| 1 | w `logs/etapc.log` po starcie: `hook GetGoodString (0x2F710) zainstalowany` | brak wpisu albo `MH_CreateHook(GetGoodString) failed` |
+| 2 | `hook GetJobString (0x2F754) zainstalowany` nadal działa (regresja) | brak wpisu |
+| 3 | klik smolarza → **brak `crash.txt`** | `crash.txt` ≠ 0 B |
+| 4 | przy dobro bez nazwy: wpis `GetGoodString(good=NN,plural=1)==NULL -> fallback "?"` | brak wpisu mimo brakującej nazwy |
+| 5 | w UI nazwa brakującego dobra = `?` (nie pusty tekst, nie crash) | pusty tekst / crash |
+
+### 9.7 Rollback strażnika
+
+```bat
+copy "G:\Games\CnMod-backups\EtapC-20261215-231011-pre-goodstring-guard.dll" EtapC.dll
+```
+(gra zamknięta; bez zmiany `goods.ini` — naprawa danych z §3 działa niezależnie).

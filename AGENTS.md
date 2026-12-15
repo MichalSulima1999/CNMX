@@ -180,10 +180,18 @@ nagłówek `0x89 → 0x8B`, backup `goods.ini.bak_goodsname_20261215_224143`;
 `stringn N` w `goods.ini` — inaczej UI dostaje NULL. Szczegóły:
 `.ai/docs/HANDOFF-2026-12-15-CRASH-SMOLARZ.md`, `LIMIT-DOBR.md` §3 (wiersz 5b).
 
+**Strażnik `GetGoodString` (15.12) — WDROŻONY w `EtapC`:** hook `0x42F710`
+(RVA `0x2F710`, manager `0x511698` = `goods.ini`) → przy `NULL` zwraca `"?"`
++ log. Obok istniejącego strażnika `GetJobString` (`0x2F754`, `jobs.ini`) —
+**nie** w `cnmod_hook` (ten DLL nietknięty, 17 hooków). Dowód: 77 `call`
+bezpośrednich, brak testów na `NULL` wskaźnika nazwy, wszędzie nazwa trafia do
+funkcji dereferencujących ⇒ NULL = crash, „?" tylko go zamienia.
+`EtapC.dll` 115 200 B, SHA256 `88C77E2D4D3926E704F99321FF2F062D3E408B0359F47F95277585288D96DF81`,
+patche 903 bez zmian.
+
 **Otwarte:** duplikaty `type` 27/49/59/60 w `goodtypes.ini`, precedencja `.ini` vs `.cif`
 w nazwach, nazwa assetu `wonder semiramis schr…` (uszkodzona we wszystkich backupach),
 **testy w grze: S1, S4a, S3-B1** (`unit+0x21C` — blokuje transport dóbr 67..126),
-**strażnik `GetGoodString` w `cnmod_hook`** (placeholder przy NULL — pytać użytkownika),
 **czyszczenie starych zapisów** (`selgood`/`stan[]` dla dóbr bez nazwy) oraz
 **przeliczanie `stan[]` po wczytaniu zapisu**,
 oraz Phase 2: **S2** (`vehicletype` — trzy tablice per-dobro

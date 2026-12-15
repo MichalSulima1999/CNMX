@@ -64,22 +64,78 @@ static const char* __cdecl hook_GetJobString(int job, int plural)
     return r;
 }
 
+/* ---- Hook: GetGoodString (RVA 0x2F710) --------------------------------
+   Getter nazw DOBR (manager tekstow 0x511698 = data\text\%s\strings\
+   gameobjects\goods.ini). To NIE jest getter nazw zawodow (0x2F754 /
+   manager 0x5116A0 = jobs.ini, strażnik powyzej).
+
+   Id w managerze = good*2 + (plural>1): loader tekstow (FUN_0042be0f)
+   liczy id = `stringn N` * `stringidmultiplier` (tu 2), a kolejne `string`
+   dostaje id+1. Brak wpisu `stringn N` zostawia w tablicy -1, wiec
+   FUN_0042bcae (lookup) zwraca NULL.
+
+   UI nie sprawdza NULL: nazwa dobra idzie albo do pomiaru szerokosci
+   tekstu (FUN_0043967d: "mov al,(%esi)"), albo do porownania nazw
+   (FUN_004e23ca: _strchr(chars, *param_1)). NULL = AV READ @0x0
+   (15.12: EIP=0x43968A, ESI=0; 06.12: 0x4E23E5).
+
+   Strażnik podstawia "?" i loguje numer dobra - UI przetrwa brak nazwy
+   (np. dobro wycofane, a stary zapis trzyma selgood/stan[] po staremu).
+   Inwariant danych (LIMIT-DOBR.md wiersz 5b): kazde dobro, ktore moze
+   trafic do selgood/prodmap, musi miec `stringn N` w goods.ini.
+   Weryfikacja semantyki NULL: .ai/scripts/verify_goods_text_ids.py */
+typedef const char* (__cdecl *t_GetGoodString)(int good, int plural);
+static t_GetGoodString p_GetGoodString = NULL;
+
+/* licznik brakow nazw - zeby log nie rosl o tysiace identycznych linii */
+static unsigned g_good_null = 0;
+
+static const char* __cdecl hook_GetGoodString(int good, int plural)
+{
+    const char* r = p_GetGoodString ? p_GetGoodString(good, plural) : NULL;
+    if (r == NULL) {
+        if (g_good_null < 8 || (g_good_null % 5000) == 0) {
+            etapc_log("[EtapC] GetGoodString(good=%d,plural=%d)==NULL -> fallback \"?\" (wystapienie %u)\n",
+                      good, plural, g_good_null + 1);
+        }
+        ++g_good_null;
+        r = "?";
+    }
+    return r;
+}
+
 /* Hook: ustawia can_produce[66] (wegiel) = 1 po kazdym wywolaniu 0x44a0d9 */
 static void etapc_install_hooks(void)
 {
     BYTE* base = (BYTE*)GetModuleHandleA(NULL);
-    void* target = base + 0x2F754;              /* GetJobString */
+
+    /* GetJobString (0x2F754) - nazwy ZAWODOW (jobs.ini) */
+    void* target = base + 0x2F754;
     MH_STATUS st = MH_CreateHook(target, (LPVOID)&hook_GetJobString, (LPVOID*)&p_GetJobString);
     if (st != MH_OK) {
         etapc_log("[EtapC] MH_CreateHook(GetJobString) failed: %d\n", (int)st);
-        return;
+    } else {
+        st = MH_EnableHook(target);
+        if (st != MH_OK) {
+            etapc_log("[EtapC] MH_EnableHook(GetJobString) failed: %d\n", (int)st);
+        } else {
+            etapc_log("[EtapC] hook GetJobString (0x2F754) zainstalowany\n");
+        }
     }
-    st = MH_EnableHook(target);
+
+    /* GetGoodString (0x2F710) - nazwy DOBR (goods.ini) */
+    target = base + 0x2F710;
+    st = MH_CreateHook(target, (LPVOID)&hook_GetGoodString, (LPVOID*)&p_GetGoodString);
     if (st != MH_OK) {
-        etapc_log("[EtapC] MH_EnableHook(GetJobString) failed: %d\n", (int)st);
-        return;
+        etapc_log("[EtapC] MH_CreateHook(GetGoodString) failed: %d\n", (int)st);
+    } else {
+        st = MH_EnableHook(target);
+        if (st != MH_OK) {
+            etapc_log("[EtapC] MH_EnableHook(GetGoodString) failed: %d\n", (int)st);
+        } else {
+            etapc_log("[EtapC] hook GetGoodString (0x2F710) zainstalowany\n");
+        }
     }
-    etapc_log("[EtapC] hook GetJobString (0x2F754) zainstalowany\n");
 }
 
 extern "C" __declspec(dllexport) BOOL WINAPI EtapC_TestExport(void)
