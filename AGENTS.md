@@ -189,6 +189,15 @@ funkcji dereferencujących ⇒ NULL = crash, „?" tylko go zamienia.
 `EtapC.dll` 115 200 B, SHA256 `88C77E2D4D3926E704F99321FF2F062D3E408B0359F47F95277585288D96DF81`,
 patche 903 bez zmian.
 
+**Handel — audyt 15.12 (pytanie „czy handel zadziała dla nowych dóbr?”): NIE.**
+Panel handlu zna wyłącznie dobra **1..55**: tabela kandydatów `.rdata 0x4F6590`
+(7 grup × 14, **dokładnie dobra 1..55**, 43 wolne sloty; grupa = typ pojazdu),
+parser `logicgood` `0x415149` (`cmp eax,0x37`) i pętle UI `0x4AA4AB`/`0x4AA58B`
+(`cmp 0x37`) kończą się na 55. Transport 66 działa, bo slot kontenera daje hook
+`0x44B9BD` (obejście bramki `logicgood`), a handel sprawdza flagę bezpośrednio.
+Szczegóły: handoff 15.12 §10, `LIMIT-DOBR.md` §3b, narzędzie
+`.ai/scripts/analyze_trade_limits.py`.
+
 **Otwarte:** duplikaty `type` 27/49/59/60 w `goodtypes.ini`, precedencja `.ini` vs `.cif`
 w nazwach, nazwa assetu `wonder semiramis schr…` (uszkodzona we wszystkich backupach),
 **testy w grze: S1, S4a, S3-B1** (`unit+0x21C` — blokuje transport dóbr 67..126),

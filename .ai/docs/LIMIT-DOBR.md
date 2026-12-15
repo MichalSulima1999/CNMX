@@ -188,9 +188,29 @@ To potencjalnie rozbija S2 na mniejszy etap 1 (tylko `revmap`), ale nadal zostaj
 flagi `+0x2C` i `+0x184` (po 55 B, brak miejsca na 127) oraz statyczna tabela dóbr
 handlowych `.rdata 0x4F6590` (7 × 14 dwordów, dobra 1..55). Szczegóły:
 [`HANDOFF-2026-12-12-S4-AUDYT-TOOLKIT-M0.md`](HANDOFF-2026-12-12-S4-AUDYT-TOOLKIT-M0.md) §4.
+
 | 10 | `vehicletypes` `logicgood` (dopuszczone dobra w pojeździe) | **55** | obejście | hook `0x44B9BD` (licznik `logicgood`) |
 | 11 | format zapisu gry | layout 66 | **limit** | zmiana rozmiaru tablic = konflikt z istniejącymi save'ami |
 | 12 | dane (`houses.ini`, `goodtypes.ini`) | dowolne | **OK** | `logicstock`/`logicproduction` — brak limitu 66 w formacie |
+
+Kontrola: `.ai/scripts/analyze_trade_limits.py` (zrzut tabeli + parsowanie danych).
+
+**Aktualizacja 15.12.2026 (audyt panelu handlu — pytanie „czy handel zadziała dla
+nowych dóbr?”):** odpowiedź: **nie**. Panel handlu ma **trzy niezależne bariery**,
+wszystkie na 55:
+
+| bariera | adres | fakt |
+|---|---|---|
+| tabela kandydatów | `.rdata 0x4F6590` (7 grup × 14) | zawiera **dokładnie dobra 1..55**; **43 wolne sloty** (0) — grupa 0 cała pusta, reszta ma 1..8 zer; grupa = **typ pojazdu** (7 typów: `cmp $0x7,%eax` @ `0x414F04`) |
+| parser `logicgood` | `0x415149` (`cmp eax,0x37; jg`) | przyjmuje **tylko 1..55** ⇒ w `vehicletypes.ini` nie da się oznaczyć dobra 56..126 jako handlowego (dane: 6 typów, 245 wpisów, max ID 55) |
+| pętle UI | `0x4AA4AB` (`cmp edi,0x37`), `0x4AA58B` (`cmp esi,0x37`) | lista kandydatów i lista „załadowanych” kończą się na **55** |
+
+Dodatkowo: flagi `logicgood` to bajty `vehicletype+0x2C+good` (good 1..55 → `0x2D..0x63`),
+`revmap` to **66 dwordów** `+0x78` (wypełnianych −1: `push 0x42` + `rep stos` @ `0x414F19`,
+obszar `0x78..0x17C`) — dobro 66 wypadłoby na `+0x180` (pole „tlsl"), dokładnie ten konflikt,
+który ominął hook `0x44B9BD`. Hook daje **wszystkim** dobrom ≥ 66 **ten sam** syntetyczny
+slot (`vt+0x28`), więc w jednym pojeździe da się przewieźć **tylko jeden** rodzaj nowego
+dobra. Ilości w kontenerze to tablice 66 B (`+0x338`/`+0x37A`/`+0x3BC`) ⇒ slot < 66.
 
 Wniosek: **dobra 1..66** przechodzą przez wszystkie warstwy; **67+** przechodzi budynek + planistę od 26.11 (P-B). Warstwa 5 (`unit.stan[]`) ma **kod gotowy od 02.12 (S3-B1)** i czeka na test w grze. Nadal blokują: 4c/8/11 — pojazdy (S2), pętle `0x37` (S4) i format zapisu przy zmianie rozmiaru tablic.
 

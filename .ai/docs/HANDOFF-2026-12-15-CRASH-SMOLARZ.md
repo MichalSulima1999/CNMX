@@ -259,3 +259,61 @@ porównywał wskaźnik nazwy z 0 — takiego nie ma.)
 copy "G:\Games\CnMod-backups\EtapC-20261215-231011-pre-goodstring-guard.dll" EtapC.dll
 ```
 (gra zamknięta; bez zmiany `goods.ini` — naprawa danych z §3 działa niezależnie).
+
+---
+
+## 10. Handel — pytanie użytkownika 15.12: „czy handel tymi nowymi dobrami będzie działał?”
+
+### 10.1 Odpowiedź: **NIE** — handel zna wyłącznie dobra **1..55**
+
+Panel handlu/ładowania pojazdu (klasa dialogu vtable `PTR_FUN_004f6718`, inicjalizacja
+`FUN_004a8851`, obsługa zdarzeń `FUN_004a8a1e`) buduje listy w `FUN_004aa3d8`
+(kandydaci) i `FUN_004aa543` (załadowane dobra + ilości z kontenera przez
+`FUN_0044B634` → slot `FUN_0044B9BD` → bajt `+0x338+slot`).
+
+**Trzy niezależne bariery** — każda z osobna wystarczy do zablokowania:
+
+| # | bariera | adres | fakt |
+|---|---|---|---|
+| 1 | tabela kandydatów | `.rdata 0x4F6590` (7 grup × 14 dwordów) | zawiera **dokładnie dobra 1..55** (zrzut: `.ai/scripts/analyze_trade_limits.py`); **43 wolne sloty** (0); grupa = **typ pojazdu** (7 typów: `cmp $0x7,%eax` @ `0x414F04`) |
+| 2 | flaga `logicgood` | `vehicletype+0x2C+good` | parser `0x415149` (`cmp eax,0x37; jg`) przyjmuje **1..55**; w `vehicletypes.ini` 6 typów, 245 wpisów, max ID **55** |
+| 3 | pętle UI | `0x4AA4AB` (`cmp edi,0x37`), `0x4AA58B` (`cmp esi,0x37`) | lista kandydatów i lista „załadowanych" kończą się na **55** |
+
+### 10.2 Dlaczego transport węgla 66 działa, a handel nie
+
+Transport (tragarz → Kwatera Główna) **nie korzysta** z tabeli `0x4F6590` i nie
+sprawdza flagi `logicgood`: slot kontenera dla dobra ≥ 66 daje hook `0x44B9BD`
+(syntetyczny slot = liczba wpisów `logicgood` w rekordzie). Panel handlu sprawdza
+flagę i tabelę **bezpośrednio** — żadnego obejścia tam nie ma.
+
+### 10.3 Ograniczenia nawet po rozszerzeniu limitów
+
+* `revmap` w rekordzie pojazdu = **66 dwordów** `+0x78` (wypełnianych −1: `push 0x42`
+  + `rep stos` @ `0x414F19`, obszar `0x78..0x17C`); dobro 66 wypadłoby na `+0x180`
+  (pole „tlsl") — dokładnie ten konflikt, który ominął hook.
+* Hook `0x44B9BD` daje **wszystkim** dobrom ≥ 66 **ten sam** slot → w jednym pojeździe
+  mieści się **tylko jeden** rodzaj nowego dobra.
+* Ilości w kontenerze: 3 tablice po 66 B (`+0x338`/`+0x37A`/`+0x3BC`) ⇒ slot < 66.
+* Każdy typ pojazdu handlowego ma **49** wpisów `logicgood` (handcart, oxcart×2,
+  ship small, ship big; catapult: 0) ⇒ sloty 0..48, a na nowe dobra zostaje
+  **17 miejsc** (49..65) w tablicach ilości.
+* UI: 14 miejsc na grupę + 14 miejsc „wolnych" → nowe dobra muszą zmieścić się
+  w 43 wolnych slotach tabeli.
+
+### 10.4 Co by trzeba
+
+1. **S2a (wariant tani, ~15–25 patchów + 1 zmiana hooka):** wpisanie nowych dóbr do
+   wolnych slotów tabeli `0x4F6590`; parser `logicgood` przez code cave (dla good ≥ 56:
+   flaga w wolnym miejscu rekordu + pominięcie zapisu `revmap`); patch pętli UI
+   `0x4AA4AB` / `0x4AA58B` (`cmp 0x37` → `cmp 0x7E`); rozszerzenie hooka `0x44B9BD`
+   na 56..126 z **różnymi** slotami (obecnie jeden wspólny).
+2. **S2 (pełny, 40–60 patchów):** powiększenie rekordu `vehicletype` (stride `0x1DC`)
+   dla 127 flag `logicgood`, 127 slotów `revmap` i drugiej flagi `+0x184`, plus tabela
+   i pętle UI.
+
+**Rekomendacja kolejności:** najpierw testy w grze (S1, S4a, S3-B1), potem **S2a**
+dla zakresu 56..66 (11 dóbr — mieści się w 43 wolnych slotach i w 17 slotach
+kontenera). Handel dla 67..126 wymaga pełnego S2.
+
+**Narzędzie (read-only):** `.ai/scripts/analyze_trade_limits.py` — zrzut tabeli
+`0x4F6590` + parsowanie `vehicletypes.ini` + lista limitów w kodzie.
