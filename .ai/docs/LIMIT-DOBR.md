@@ -216,6 +216,31 @@ Wniosek: **dobra 1..66** przechodzą przez wszystkie warstwy; **67+** przechodzi
 
 ---
 
+## 3c. Edytor map (Etap D) — audyt 17.12.2026
+
+Edytor (`Edytor podstawowy.exe`, SHA256 `75afce6c…9e4c9f5`) to **osobna warstwa**: nie jest
+wymagany do grywalności nowych dóbr, ale jest bramką dla tworzenia map przez GUI.
+
+| fakt | dowód |
+|---|---|
+| edytor zapisuje mapę jako **pliki tekstowe** (`.inc`: `misc`, `player`, `mission`, `ai`, `staticobjects`), **nie** jako `.sav` | `FUN_00430A89` (stringi `s__s_misc_inc_004f2fd4` itd.); pełny skan 5879 zdekompilowanych funkcji edytora pod kątem `agdx`/`ahax`/`.sav` → 0 trafień |
+| ⇒ **zmiana stride'u puli stosów w S4a (`0x184 → 0x278`) nie dotyczy wyjścia edytora** | mapy to tekst → parser mapy, nie loader zapisów; migracja `0x42688A` nietknięta |
+| edytor ma **13 granic osi dobra** (dobra ≤ 65 w `goodgraphics.ini`/`goodtypes.ini`, ≤ 55 w `logicgood` pojazdu i w `tradeagreement`, ≤ 66 w `logicstock`, ≤ 65 w `logicproduction`) | pełna macierz z adresami VA: [`AUDYT-2026-12-17-EDYTOR-OS-DOBRA.md`](AUDYT-2026-12-17-EDYTOR-OS-DOBRA.md) §4 |
+| edytor **nie ładuje budynków ≥ 55** (`logictype` w `cn.plmod\types\houses.ini`) | `0x4567ED: cmp eax,0x37` / `jae` — odrzuca htype 55, 56, 57 (w tym chatę smolarza) |
+| **gra przyjmuje w mapie `tradeagreement` dowolne numery dóbr** (brak porównań z numerem dobra; jedyna granica w kodzie = maks. 60 umów na plemię, `0x3C`) | `FUN_0041CB6C` → `FUN_0041CAAC` (5 liczb zapisanych surowo, format `tradeagreement %d %d %d %d %d`) |
+| **gra rozwiązuje dobro w `addgoods` po nazwie**; nazwa dobra 66 działa (patch `0x0005FAF7`: `0x35A0 → 0x3670`), 67+ jeszcze nie | `FUN_0041D290` (0x61676f64) → `FUN_0040B006` (limit `0x35A0`) |
+
+**Wniosek (17.12.2026):** **edytor NIE jest bramką dla testu handlu.** Do testu handlu
+dobra 56..66 wystarczą: (a) **S2a w grze** (parser `logicgood 0x415149`, tabela
+`.rdata 0x4F6590`, pętle UI `0x4AA4AB`/`0x4AA58B`), (b) mapa testowa z
+`tradeagreement` (może być zapisana skryptem) i `addgoods "<nazwa>" <ilość>`.
+Etap D (dokończenie edytora) to **kolejny pakiet**, nie warunek testów.
+**Precyzja:** „parser mapy przyjmuje numer dobra" ≠ „barter się wykonuje" — wykonanie
+handlu wymaga, by dobro było `logicgood` w `vehicletypes.ini` (S2a) i miało slot
+ładunku (S2/S2a).
+
+---
+
 ## 4. Zweryfikowane miejsca limitu (disasm, 23.11.2026)
 
 Punkty potwierdzone instrukcjami (nie zgadywanką). Stan: `patches_ext.h` = **889 wpisów**

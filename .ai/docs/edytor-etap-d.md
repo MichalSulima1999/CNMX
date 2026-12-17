@@ -13,6 +13,25 @@
 
 ---
 
+## Stan po audycie 17.12.2026
+
+Pełna macierz limitów edytora (13 miejsc na osi dobra + oś budynków, z adresami VA)
+i odpowiedź na pytanie „czy handel da się przetestować bez edytora":
+[`AUDYT-2026-12-17-EDYTOR-OS-DOBRA.md`](AUDYT-2026-12-17-EDYTOR-OS-DOBRA.md).
+Stan prac i kolejność pakietów: [`etap-d-doprocowanie.md`](etap-d-doprocowanie.md).
+
+**Najważniejsze ustalenia:**
+- edytor zapisuje mapę jako **pliki tekstowe** (`.inc`), **nie** jako `.sav` ⇒ zmiana
+  stride'u puli stosów w S4a (`0x184 → 0x278`) **nie dotyczy** wyjścia edytora;
+- loader `[GfxHouse]` jest **dynamiczny** (bez limitu 55) — potwierdza plan;
+- **brakuje** obsługi osi dobra: `goodgraphics.ini` / `goodtypes.ini` / `vehicletypes.ini`
+  przyjmują dobra ≤ 65 (a `logicgood` w pojeździe ≤ 55), a `tradeagreement` w edytorze
+  wymaga obu dóbr ≤ 55;
+- **brakuje** obsługi budynków ≥ 55: parser `cn.plmod\types\houses.ini` odrzuca
+  `logictype ≥ 55` (`0x4567ED`) ⇒ edytor nie widzi chaty smolarza (htype 57).
+
+---
+
 ## Znane miejsca (z rekonesu)
 
 - `0x41DF9C`: `inc esi; cmp esi,0x37; jle 0x41DF83` — inicjalizacja/listowanie linków plemię–domy
