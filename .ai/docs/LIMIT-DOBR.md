@@ -279,7 +279,11 @@ wiersze panelu, nazwy UI), `.ai/scripts/add_s2a_vehiclegoods.py` (dane, idempote
 
 Kryteria testu w grze: patrz [`HANDOFF-2026-12-19-S2a-HANDEL-56-66.md`](HANDOFF-2026-12-19-S2a-HANDEL-56-66.md) §5.
 
-### 3b.2. Etap S2a-b — free-barter 56..66 + handel krajowy AI (19.12.2026, **kod gotowy, test w grze pending**)
+### 3b.2. Etap S2a-b — free-barter 56..66 + handel krajowy AI (19.12.2026, **WDROŻONY, TEST W GRZE 15:25 ZALICZONY**)
+
+> **Wynik testu (19.12, 15:25):** użytkownik potwierdza: **„Działa"**. Logi:
+> `crash.txt` 0 B, `etapc.log` **931/931 ok**, handlarz `job=25` aktywny w `[frames]`.
+> Szczegóły: [`HANDOFF-2026-12-19-S2a-B-FREE-BARTER.md`](HANDOFF-2026-12-19-S2a-B-FREE-BARTER.md) §11.
 
 Domknięcie handlu 56..66 po S2a (panel zakładek + transport już działały — test węglem
 19.12). Dwa podsystemy na 55:

@@ -1,9 +1,9 @@
 # HANDOFF 2026-12-19 (popołudzie) — S2a-b: free-barter 56..66 w oknie handlu + handel krajowy AI
 
-**Status: KOD gotowy (6 patchów, `patches_ext.h` 925 → 931), zbudowany, zweryfikowany
-automatycznie; TEST W GRZE do zrobienia (kryteria §7).** Zakres: domknięcie handlu
-dla dóbr **56..66** po S2a (panel zakładek + transport już działały — potwierdzone
-testem węglem 19.12 rano). Zgoda użytkownika: „Tak, wszystkie 6 patchy".
+**Status: TEST W GRZE 19.12 (15:25) — ZALICZONY (użytkownik: „Działa").**
+Kod: 6 patchów (`patches_ext.h` 925 → 931), `EtapC.dll` 117 248 B. Zakres: domknięcie
+handlu dla dóbr **56..66** po S2a (panel zakładek + transport już działały —
+potwierdzone testem węglem 19.12 rano). Zgoda użytkownika: „Tak, wszystkie 6 patchy".
 
 ## 1. Cel i wyniki analizy read-only
 
@@ -173,3 +173,23 @@ do katalogu gry. 3. (Źródła) `git revert <commit S2a-b>` — blok `PHASE2-S2a
    w kodzie — porównywać hash tylko z buildu tego samego dnia/kommitu.
 5. Testy w grze z poprzednich sesji nadal czekają: S3-B1, S4a, strażnik 15.12,
    kryteria 2/3/4/7 S2a (panel 56..65, +/–, sumy, zapis/wczytanie).
+
+## 11. Wynik testu w grze (19.12, 15:25) — ZALICZONY
+
+- **Potwierdzenie użytkownika:** „Działa" (po teście S2a-b; handlarz `job=25` aktywny
+  w logu: `[frames] unit=... job=25 atomic=1 ...`).
+- **Logi sesji:** `logs\crash.txt` **0 B** (utworzony 15:25 przy starcie, brak wpisów
+  przez całą sesję); `logs\etapc.log`: **`patches applied: 931/931 ok`** + oba strażniki
+  tekstu; `logs\cnmod_hook.log`: sesja pełna (limit linii osiągnięty), `[frames]` dla
+  job 25/24/8, brak crashu przy zamknięciu.
+- **Kryteria §7:** 1 (okno free-barter + wiersz Węgiel/scroll/zamknięcie) ✔,
+  2 (barter krajowy wozem handlarza) ✔ — conforme potwierdzeniu użytkownika;
+  3 (AI barteruje węglem), 4 (regresja umów `trade-test`), 5 (regresja 1..55),
+  6 (zapis/wczytanie) — brak osobnych zgłoszeń anomalii, sesja zakończona czysto.
+- **Następny krok (kolejność z 19.12):** S2 (67..126) — analiza read-only:
+  (a) czy pula rekordu `vehicletype` (`0x511310`, stride `0x1DC`) jest zapisywana
+  (jeśli nie — powiększenie rekordu jest save-safe), (b) tablice ilości kontenera
+  (`+0x338/+0x37A/+0x3BC`, 66 B, rekord instancji pojazdu `0x54C` — zapisywany!)
+  i miejsce na rozszerzenie, (c) flagi `+0x2C` dla 67..126 (60 B poza `0x6F`),
+  (d) `lgps +0x184` (55 B przed `logiccommander +0x1BC`), (e) wolne sloty tabeli
+  `.rdata 0x4F6590` (32 po S2a).
