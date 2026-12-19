@@ -185,18 +185,29 @@ puVar1[2] = param_2;  puVar1[3] = param_3;
 puVar1[4] = param_4;  puVar1[5] = param_5;
 ```
 
-**Jedyna granica w tym kodzie to liczba umów na plemię, nie numer dobra:**
+**Jedyna granica w tym kodzie to łączna liczba umów w mapie, nie numer dobra:**
 
 ```c
 iVar2 = *(int *)((int)this + 0x34);
-if (iVar2 == 0x3c) { return; }          // maks. 60 umów na plemię
+if (iVar2 == 0x3c) { return; }          // maks. 60 umów (0x3c)
 ```
 
-Format linii (potwierdzony po stronie edytora, `s_tradeagreement__d__d__d__d__d_004f2f2c`):
-`tradeagreement <plemię> <dobro1> <dobro2> <ilość1> <ilość2>` — 5 liczb.
-Edytor dodatkowo wymaga, by obie ilości były z przedziału `1..10`
-(`0 < x < 0xb`) i by oba dobra były `1..55` (E8) — ale to **ograniczenia
-edytora**, nie gry.
+> **Korekta (2026-12-19, zweryfikowane w `0x41caac.c`, `0x4cb396.c`, `0x46d53a.c` i mapach `Dreamway`/`cn_0`):**
+> Format linii to **`tradeagreement <houseID> <good1> <qty1> <good2> <qty2>`** — 5 liczb:
+> - `<houseID>` — **ID budynku/magazynu** dopasowane do `*(int*)(bld+0x7cc)` (ostatni argument `sethouse`), **nie** plemię;
+> - `puVar1[2]` (`+0x40`) = `good1`, `puVar1[3]` (`+0x44`) = `qty1`, `puVar1[4]` (`+0x48`) = `good2`, `puVar1[5]` (`+0x4c`) = `qty2`;
+> - `FUN_0041CAAC` akceptuje **wyłącznie budynki AI** (odrzuca, gdy właściciel `bld+0xc >= 0x14` lub typ gracza `player[+4] == 1` = human);
+> - przykład `Dreamway`: `sethouse 3 "viking stock" 1 1 120 192 1002` + `tradeagreement 1002 #GOOD_TYPE_STONE 4 #GOOD_TYPE_MUD 1`;
+> - przykład `cn_0`: `sethouse 11 "viking stock" 1 1 335 418 769` + `tradeagreement 769 #GOOD_TYPE_MEAD 1 #GOOD_TYPE_ARMOR_LEATHER 4`.
+>
+> Edytor dodatkowo wymaga, by obie ilości były z przedziału `1..10` (`0 < x < 0xb`) i by oba dobra były `1..55` (E8) — ale to **ograniczenia edytora**, nie gry.
+>
+> **Dodatkowe fakty z decomp (2026-12-19):**
+> - Ładowanie map (`FUN_00410b58` @ `0x41086a.c`): `CN.PLMAPS\` jest skanowany jako **podkatalogi z `map.ini`**, a `UserMaps\` tylko jako **spakowane pliki `.c2m`**.
+> - `addgoods` na domu (`FUN_00431b53`) i na pojeździe (`FUN_0044b7b5`) przyjmuje surowe numery dóbr (unikamy duplikatów nazw w `goodtypes.ini`, np. `"coal"` = 59 i 66).
+> - `setproducedgood` ma granicę `0..0x41` (`0..65`) — `66` zamienia na `0`.
+> - Panel umów `FUN_004CB396` (gałąź umów z partnerem zagranicznym) i transport zagraniczny `FUN_0046D53A` (`FUN_0046E52E` spatchowana `0x42->0x43` @ `0x0006E59C`) **nie mają pętli `0x37`**; gałąź free-barter `FUN_004CB396` (`1..0x37`, kolidujące tablice `+0x78/+0x180/+0x288`) i AI domestic `FUN_0046733F`/`FUN_00467617` (`0..0x37`) są **poza zakresem S2a**.
+> - Handlarz to jednostka `sethuman <player> "<tribe>" "trader" <x> <y> 0 0` (job 25; `FUN_00449F2F` przydziela slot `unit+0xB44` przez `FUN_0041C5C3`), z wózkiem `setvehicle` + `attachtovehicle`. Wybór partnera w `FUN_0041C8FF` wymaga neutralnej dyplomacji (`1`), typu budynku `{1,7,8,9}` i istniejącej umowy (`FUN_0041CB32 != -1`).
 
 **Wniosek:** mapa z ręcznie dopisaną linią `tradeagreement <plemię> 56 66 5 5`
 **wczytuje się do gry bez błędu** — parser nie odrzuci numerów dobra.

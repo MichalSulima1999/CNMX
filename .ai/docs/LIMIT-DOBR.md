@@ -214,7 +214,21 @@ dobra. Ilości w kontenerze to tablice 66 B (`+0x338`/`+0x37A`/`+0x3BC`) ⇒ slo
 
 Wniosek: **dobra 1..66** przechodzą przez wszystkie warstwy; **67+** przechodzi budynek + planistę od 26.11 (P-B). Warstwa 5 (`unit.stan[]`) ma **kod gotowy od 02.12 (S3-B1)** i czeka na test w grze. Nadal blokują: 4c/8/11 — pojazdy (S2), pętle `0x37` (S4) i format zapisu przy zmianie rozmiaru tablic.
 
-### 3b.1. Etap S2a — handel dobrami 56..66 (19.12.2026, **kod + dane gotowe, test w grze pending**)
+### 3b.1. Etap S2a — handel dobrami 56..66 (19.12.2026, **WDROŻONY, TEST W GRZE 19.12 ZALICZONY dla handlu węglem 66**)
+
+> **Wynik testu (19.12, wieczór):** mapa `usermaps\trade-test.c2m` (umowa
+> `tradeagreement 1001 1 1 66 1` + `addgoods 66 10` na magazynie AI) — użytkownik
+> potwierdza: **„działa handel węglem"**. Logi: `[slot66] ... good=66 -> revmap slot=59 (S2a)`
+> ×280 861 (slot 59 zgodny z przewidywaniem), `crash.txt` bez nowych wpisów.
+> Po drodze naprawiono w `cnmod_hook` **błędną sygnaturę `hook_canenter_44b9fd`**
+> (`ret 8` → `ret 4`, dowód: `0x44BA83: c2 04 00` + callery `0x41DB96`/`0x43D4D2`
+> z jednym argumentem) — crash `0xC0000096` przy pierwszym `attachtovehicle`
+> (mapa `S2A_HANDEL`). Nowy `cnmod_hook.dll` 281 600 B,
+> SHA256 `CC3BE9A64279F2FBBBD262DD881CDCE604785BCA40D3B0CBA9841D897F04FD85`
+> (backup `G:\Games\CnMod-backups\cnmod_hook_canenter_20261219_120822\`).
+> `EtapC` nietknięty. Kryteria 2/3/4/7 (§7 handoffu S2a: panel 56..65, +/–, sumy,
+> zapis/wczytanie) niepotwierdzone jawnie. Pełny opis:
+> [`HANDOFF-2026-12-19-S2a-TEST-MAPA-CANENTER.md`](HANDOFF-2026-12-19-S2a-TEST-MAPA-CANENTER.md).
 
 Zakres: **tylko dobra 56..66** (67..126 zostaje na S2 — brak miejsca na flagi `+0x2C`/`+0x184`
 poza 67). Wzorzec: S1 (`revmap` → mapa **bajtowa** 127, czytelnik przez `movsx` w code cave).

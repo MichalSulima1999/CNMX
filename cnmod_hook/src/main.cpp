@@ -499,8 +499,8 @@ typedef int32_t (__fastcall *FnEd3a)(void* self, void* edx, int32_t good);
 static FnEd3a   o_ed3a_45ed3a = nullptr;
 typedef void    (__thiscall *FnAct5)(void* self);
 static FnAct5   o_act5_46d265 = nullptr;
-// 0x44B9FD: thiscall(unit, containerIdx) -> bool, ret 8
-typedef int32_t (__fastcall *FnCanEnter)(void* self, void* edx, int32_t a, int32_t b);
+// 0x44B9FD: thiscall(container, unitIdx) -> bool, ret 4 (NIE ret 8 - zweryfikowane objdumpem 2026-12-19)
+typedef int32_t (__fastcall *FnCanEnter)(void* self, void* edx, uint32_t unitIdx);
 static FnCanEnter o_canenter_44b9fd = nullptr;
 static uint64_t g_nEd3a = 0, g_nEd3aLog = 0;
 static uint64_t g_nAct5 = 0, g_nAct5Log = 0;
@@ -2303,21 +2303,22 @@ static int32_t __fastcall hook_ee0c_45ee0c(void* self, void* edx, int32_t good, 
 }
 
 // ============================================================================
-// 0x44B9FD(unit, containerIdx): "czy jednostka moze wejsc do kontenera".
-// thiscall, 2 arg. stosu, `ret 8`. To jest ostatnia bramka przed
-// [unit+0xB48] = containerIdx (0x41DBC3 / 0x43D4FB).
+// 0x44B9FD(container, unitIdx): "czy jednostka moze wejsc do kontenera".
+// thiscall, 1 arg. stosu (`unitIdx`), `ret 4` (0x44BA83: c2 04 00).
+// Wywolania: 0x41DB9F (push [eax+4]) i 0x43D4D5 (push [esi+4]).
+// BLEDNA deklaracja ret 8 powodowala crash 0xC0000096 na mapie S2A_HANDEL
+// (pierwsze trafienie attachtovehicle -> stack underflow / EIP=0x19F990).
 // ============================================================================
-static int32_t __fastcall hook_canenter_44b9fd(void* self, void* edx, int32_t a, int32_t b)
+static int32_t __fastcall hook_canenter_44b9fd(void* self, void* edx, uint32_t unitIdx)
 {
-    int32_t r = o_canenter_44b9fd(self, edx, a, b);
+    int32_t r = o_canenter_44b9fd(self, edx, unitIdx);
     g_nCanEnter++;
-    // UWAGA: self = KONTENER (0x41DB99: add ecx,[0x510BE0]), a NIE jednostka.
-    // Dlatego NIE filtrujemy po job - logujemy wszystkie wywolania (limit).
+    // self = KONTENER (0x41DB99: add ecx,[0x510BE0]), unitIdx = indeks jednostki.
     if (g_nCanEnterLog < 300) {
         g_nCanEnterLog++;
         uint32_t vtIdx = self ? *(uint32_t*)((char*)self + CT_VT_INDEX) : 0xFFFFFFFFu;
-        clog("[canenter] container=%p vtIdx=%u arg1=%d arg2=%d -> %d caller=%p (#%llu)\n",
-             self, vtIdx, a, b, r, __builtin_return_address(0),
+        clog("[canenter] container=%p vtIdx=%u unitIdx=%u -> %d caller=%p (#%llu)\n",
+             self, vtIdx, unitIdx, r, __builtin_return_address(0),
              (unsigned long long)g_nCanEnter);
     }
     return r;

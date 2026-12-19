@@ -1,7 +1,13 @@
 # HANDOFF 2026-12-19 — S2a: handel dobrami 56..66
 
-**Status: KOD + DANE gotowe, zbudowane, zweryfikowane automatycznie; TEST W GRZE do
-zrobienia (kryteria w §5).** Zakres świadomie wąski: **dobra 56..66** (nie 67..126).
+**Status: TEST W GRZE 19.12 (wieczór) — ZALICZONY dla handlu węglem 66**
+(`usermaps\trade-test.c2m`, umowa `tradeagreement 1001 1 1 66 1` + `addgoods 66 10`
+na magazynie AI; potwierdzenie użytkownika „działa handel węglem"; logi: `[slot66] ...
+good=66 -> revmap slot=59 (S2a)` ×280 861, zero crashy). Szczegóły testu, mapa-fixture
+i naprawa `hook_canenter_44b9fd`: [`HANDOFF-2026-12-19-S2a-TEST-MAPA-CANENTER.md`](HANDOFF-2026-12-19-S2a-TEST-MAPA-CANENTER.md).
+Pozostałe kryteria §7 (panel 56..65, +/–, sumy, zapis/wczytanie) **nieskoordowane
+jawnie** — handel 66 działa, reszta dóbr 56..65 nie była klikana.
+Zakres świadomie wąski: **dobra 56..66** (nie 67..126).
 
 ## 1. Cel
 
@@ -193,3 +199,26 @@ do katalogu gry i `Data\logic\vehicletypes.ini.bak_s2a_20261219_105816` na
    (15.12), S4a, S1, S3-B1.
 6. Dalszy krok po zielonym teście S2a: decyzja co do **S2 (67..126)** — wymaga
    powiększenia rekordu `vehicletype` lub osobnej mapy flag poza rekordem.
+
+## 11. Wynik testu w grze (19.12, wieczór) — ZALICZONY dla handlu węglem
+
+- **Mapa testowa:** `usermaps\trade-test.c2m` (mapa użytkownika, edytor) — umowa
+  `tradeagreement 1001 1 1 66 1` (1 Woda → 1 Węgiel) na magazynie AI `1001`
+  (`sethouse 1 "viking stock" 2 1 46 52 1001`), `addgoods 66 10` dopisane do
+  magazynu. Patch pliku: `.ai/scripts/patch_trade_test_c2m.py` (map.dat bajt w bajt,
+  backup `trade-test.c2m.bak_s2a_20261219_123048`).
+- **Wynik:** użytkownik potwierdza: **„działa handel węglem"**.
+- **Logi sesji po naprawie `cnmod_hook`:** `[slot66] ... good=66 -> revmap slot=59 (S2a)`
+  (280 861 wywołań, slot 59 zgodny z przewidywaniem), `[canenter] ... unitIdx=... caller=0041dba4`
+  (naprawiona sygnatura `ret 4`), `[exit]` bez błędów, `logs\crash.txt` bez nowych wpisów
+  (ostatni wpis = crash sprzed naprawy `canenter`, 12:06).
+- **Kryteria §7:** 1 (start bez crasha) ✔, 5 (log slot=59) ✔, 6 (handel/barter 66) ✔;
+  2/3/4/7 (panel 56..65, +/– dwóch dóbr, sumy, zapis/wczytanie) — niepotwierdzone jawnie.
+- **Naprawa towarzysząca:** `hook_canenter_44b9fd` w `cnmod_hook` miał błędną sygnaturę
+  (`ret 8`, 2 argi) — crash `0xC0000096` przy pierwszym `attachtovehicle` na mapie z
+  wózkiem. Naprawione na `ret 4` (1 arg `unitIdx`); szczegóły i dowody w
+  [`HANDOFF-2026-12-19-S2a-TEST-MAPA-CANENTER.md`](HANDOFF-2026-12-19-S2a-TEST-MAPA-CANENTER.md).
+- **Fixture `CN.PLMAPS\S2A_HANDEL`** (generator `.ai/scripts/make_s2a_trade_map.py`):
+  utworzony, ale **niewykorzystany** (użytkownik zrobił własną mapę w edytorze).
+  Znana usterka: umowy `... 4 2` zamiast `5 2` (4 = pszenica, nie drewno) — do poprawy,
+  jeśli fixture będzie kiedyś użyty.
