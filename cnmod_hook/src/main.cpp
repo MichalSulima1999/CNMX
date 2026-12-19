@@ -84,6 +84,8 @@ static const uintptr_t VA_GATE_431F37 = 0x431F37;  // revmap dobro->slot; arg = 
 static const uintptr_t VA_VT_GET_4374F0 = 0x4374F0;
 static const uintptr_t VA_SLOT_44B9BD    = 0x44B9BD;
 static const uint32_t  VT_GOOD_COUNT     = 0x28;   // liczba wpisow logicgood
+static const uint32_t  VT_GOOD_FLAG      = 0x2C;   // flagi logicgood (+good)
+static const int32_t   VT_FLAG_MAX       = 67;     // good 56..67 -> wolne 0x64..0x6F
 static const uint32_t  CT_VT_INDEX       = 0x1E8;  // indeks rekordu vehicletypes w kontenerze
 
 // Diagnostyka transportu (2026-11-18) - TYLKO LOG, zero zmian stanu.
@@ -2118,6 +2120,24 @@ static int32_t __fastcall hook_slot_44b9bd(void* self, void* edx, int32_t good)
             return -1;
         }
         char* vt = ((FnVtGetRaw)VA_VT_GET_4374F0)(self);
+
+        // S2a (2026-12-18): dobro 66 ma prawdziwy slot w mapie BAJTOWEJ revmap
+        // (EtapC: 0x44B9C2 -> cave 0x4F26A0), jesli parser logicgood przyjal
+        // wpis. Flaga `vt+0x2C+good` dla dobr 56..67 trafia w wolne bajty
+        // rekordu 0x64..0x6F (skan: zero uzyc 0x64..0x72). Wtedy oddajemy
+        // oryginalowi - inaczej wracamy do starego slotu syntetycznego.
+        if (vt && good <= (int32_t)VT_FLAG_MAX
+            && *(uint8_t*)(vt + VT_GOOD_FLAG + good) != 0) {
+            g_nSlot66++;
+            int32_t real = o_slot_44b9bd(self, edx, good);
+            if (IsModdedGood((uint32_t)good) && g_nSlot66Log < 200) {
+                g_nSlot66Log++;
+                clog("[slot66] container=%p vt=%p vtIdx=%u good=%d -> revmap slot=%d (S2a) (#%llu)\n",
+                     self, vt, vtIdx, good, real, (unsigned long long)g_nSlot66);
+            }
+            return real;
+        }
+
         uint32_t n = vt ? *(uint32_t*)(vt + VT_GOOD_COUNT) : 0;
         if (n > 0 && n < REVMAP_COUNT) {
             g_nSlot66++;

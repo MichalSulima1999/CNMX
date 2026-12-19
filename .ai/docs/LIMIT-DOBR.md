@@ -214,6 +214,57 @@ dobra. Ilości w kontenerze to tablice 66 B (`+0x338`/`+0x37A`/`+0x3BC`) ⇒ slo
 
 Wniosek: **dobra 1..66** przechodzą przez wszystkie warstwy; **67+** przechodzi budynek + planistę od 26.11 (P-B). Warstwa 5 (`unit.stan[]`) ma **kod gotowy od 02.12 (S3-B1)** i czeka na test w grze. Nadal blokują: 4c/8/11 — pojazdy (S2), pętle `0x37` (S4) i format zapisu przy zmianie rozmiaru tablic.
 
+### 3b.1. Etap S2a — handel dobrami 56..66 (19.12.2026, **kod + dane gotowe, test w grze pending**)
+
+Zakres: **tylko dobra 56..66** (67..126 zostaje na S2 — brak miejsca na flagi `+0x2C`/`+0x184`
+poza 67). Wzorzec: S1 (`revmap` → mapa **bajtowa** 127, czytelnik przez `movsx` w code cave).
+
+| bariera | przed | po S2a | jak |
+|---|---|---|---|
+| parser `logicgood` `0x415149` (`cmp eax,0x37`) | 1..55 | 1..66 | `0x41514B`: `0x37 → 0x42` |
+| parser: zapis slotu | `mov [edx+ecx*4+0x78],eax` (dword) | `mov [..],al` + `nop` (bajt) | `0x41515A` |
+| init `revmap` | `push 0x42` + `rep stosd` | `push 0x7F` + `rep stosb` | `0x414F19`, `0x414F24` |
+| czytnik `0x44B9C2` | `mov edx,[eax+ecx*4+0x78]` (4 B) | `jmp 0x4F26A0` → `movsx edx,byte [eax+ecx+0x78]` | cave `0x4F26A0` (14 B) |
+| fallbacki `0x44B9E8`/`0x44B9F0` | `mov eax,[eax+0xB8/0xBC]` | `movsx eax,byte [eax+0x88/0x89]` + `nop` | dobra `0x14 → [17]`, `0x12/13/15/16 → [16]` |
+| pętla UI „extra” `0x4AA4AB` | `cmp edi,0x37` | `cmp edi,0x42` | `0x4AA4AD` |
+| lista „załadowane” `0x4AA58B` | `cmp esi,0x37` | `cmp esi,0x42` | `0x4AA58D` |
+| tabela `.rdata 0x4F6590` | dobra 1..55 | + 11 dóbr (56..66) | 11 wolnych slotów, po jednym na dobro |
+
+Przypisanie slotów tabeli (grupa\[indeks]): g1\[13]=57, g3\[8]=66, g3\[9]=58, g4\[10]=61,
+g4\[11]=62, g4\[12]=63, g4\[13]=56, g5\[11]=59, g5\[12]=60, g6\[6]=64, g6\[7]=65.
+Dobra bez własnego slotu w grupie trafiają do wiersza 6 przez pętlę „extra” (jak waniliowe
+dobra spoza tabeli).
+
+Dane: `vehicletypes.ini` — po 11 `logicgood 56..66` w typach **1, 2, 3, 4, 6**
+(49 → 60 wpisów; typ 5 „catapult” ma `stockslots 0` i zero dóbr). Nagłówek CIF
+`0x1A0 → 0x1D7`; backup `vehicletypes.ini.bak_s2a_20261219_105816`.
+
+**Bezpieczeństwo układu rekordu** (stride `0x1DC`, bez powiększania):
+
+| zapis | offset | zakres |
+|---|---|---|
+| flagi `+0x2C+good` | `0x2C` | 56..66 → `0x64..0x6E` (wolne; skan: 0 funkcji z dostępem `0x64..0x72`) |
+| `revmap[good]` | `0x78` | 0..126 → `0x78..0xF6` (przed `+0x180`) |
+| sloty kontenera | `+0x338`/`+0x37A`/`+0x3BC` | 60 slotów < 66 B tablic |
+
+`lgps` (`+0x184`) **nie** jest ruszane — parser `0x415128` nie ma limitu, więc wpis ≥ 56
+nadpisałby `logiccommander` (`+0x1BC`); S2a nie dodaje `lgps`.
+
+`cnmod_hook` (`hook_slot_44b9bd`): dla `good <= 67` i ustawionej flagi `vt+0x2C+good`
+deleguje do oryginału (prawdziwy slot z mapy bajtowej). To jest **wymagane**: sumy kontenera
+(`FUN_0044B67B`) iterują `0..count-1` (count = 60), więc każde z dóbr 56..66 musi mieć
+**własny** slot; stary slot syntetyczny (`count`) wypadłby poza zakres sum.
+
+Statystyki: `patches_ext.h` 903 → **925** wpisów (22 S2a), `EtapC.dll` 116 736 B
+(SHA256 `52C6E9C65ECFBC81F928C9398B8FA7CF43F054AC672766F3E795D01D13A1FA86`),
+`cnmod_hook.dll` 281 600 B (SHA256 `5A4CFF2DA72663697A6DD9E8C9B7F7842B241ADC46163C146D92316C801E67CE`).
+
+Kontrola: `.ai/scripts/gen_phase2_s2a.py --verify` (22 wpisy, 8 miejsc kodu + cave + 11 slotów,
+brak kolizji), `.ai/scripts/test_phase2_s2a_layout.py` (symulacja parsera, 60 slotów,
+wiersze panelu, nazwy UI), `.ai/scripts/add_s2a_vehiclegoods.py` (dane, idempotentny).
+
+Kryteria testu w grze: patrz [`HANDOFF-2026-12-19-S2a-HANDEL-56-66.md`](HANDOFF-2026-12-19-S2a-HANDEL-56-66.md) §5.
+
 ---
 
 ## 3c. Edytor map (Etap D) — audyt 17.12.2026
