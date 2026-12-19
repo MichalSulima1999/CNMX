@@ -1,6 +1,6 @@
 # HANDOFF 2026-12-19 — S2a: handel dobrami 56..66
 
-**Status: TEST W GRZE 19.12 (wieczór) — ZALICZONY dla handlu węglem 66**
+**Status: TEST W GRZE 19.12 — ZALICZONY dla handlu węglem 66**
 (`usermaps\trade-test.c2m`, umowa `tradeagreement 1001 1 1 66 1` + `addgoods 66 10`
 na magazynie AI; potwierdzenie użytkownika „działa handel węglem"; logi: `[slot66] ...
 good=66 -> revmap slot=59 (S2a)` ×280 861, zero crashy). Szczegóły testu, mapa-fixture
@@ -200,7 +200,7 @@ do katalogu gry i `Data\logic\vehicletypes.ini.bak_s2a_20261219_105816` na
 6. Dalszy krok po zielonym teście S2a: decyzja co do **S2 (67..126)** — wymaga
    powiększenia rekordu `vehicletype` lub osobnej mapy flag poza rekordem.
 
-## 11. Wynik testu w grze (19.12, wieczór) — ZALICZONY dla handlu węglem
+## 11. Wynik testu w grze (19.12) — ZALICZONY dla handlu węglem
 
 - **Mapa testowa:** `usermaps\trade-test.c2m` (mapa użytkownika, edytor) — umowa
   `tradeagreement 1001 1 1 66 1` (1 Woda → 1 Węgiel) na magazynie AI `1001`

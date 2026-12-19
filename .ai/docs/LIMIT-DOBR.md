@@ -48,12 +48,12 @@ liczniki w runtime nadal sięgają 66 (`0x43`). To najczęstsze nieporozumienie 
 | 3 | struktura rekordu plemienia | `NEW_STRIDE 0x7F`, `NEW_ELEM_SIZE 0xB2B0` | **OK** | tablice per-plemień przeniesione w ogon |
 | 4 | `revmap[]` w `house_type` (`+0x37C`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1), poprawione 26.11 (S1b)** | wypełnianie 127 × `0xFF`, zapis `al`, 3 odczyty przez stub `movsx` w code cave (`0x4F21D0`/`0x4F21E0`); 2 hardkodowane odczyty dóbr specjalnych 18..22 przez stuby `0x4F21F0`/`0x4F21F8` (S1b) |
 | 4b | `prodmap[]` w `house_type` (`+0x4D8`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1)** | tylko zapis (`0x415849`), zero odczytów — zmiana na bajt znosi kolizję z `+0x5E0` |
-| 4c | `revmap[]` w `vehicletype` (`+0x78`) + flagi `+0x2C` + flagi `+0x184` | **66** / **55** / **55** | **limit** | trzy tablice per-dobro, rekord `0x1DC` pełny → wymaga powiększenia rekordu; patrz §3b |
+| 4c | `revmap[]` w `vehicletype` (`+0x78`) + flagi `+0x2C` + flagi `+0x184` | **127 (S2a)** / **66 (S2a)** / **55** | **limit dla 67+** | `revmap` = mapa **bajtowa 127** (S2a, wzorzec S1: init `0x7F` + `rep stosb`, czytelnik `0x44B9BD` → cave `movsx` `0x4F26A0`); flagi `logicgood` 56..66 = wolne bajty `0x64..0x6E` rekordu (S2a); `lgps` `+0x184` nadal 55 (wpis ≥56 nadpisałby `logiccommander`) → dla 67+ potrzebne S2 (powiększenie rekordu `0x1DC` lub mapy flag poza rekordem); patrz §3b/§3b.1/§3b.2 |
 | 5 | `unit+0x21C` `stan[good]` | **0..126 (S3-B1)** | **kod gotowy 02.12, test w grze pending** | `stan[g]` = **bajt 0** dworda `+0x21C+4g` dla g ≤ 66; dla 67..126 = **bajt 1** dworda `+0x21C+4(g−67)` (adres `+0x21D+4(g−67)`, 60 z 67 B). 22 dostępy zamienione na bajtowe przez dispatcher `0x4F241C`; `g>126` → NULL (zapis pomijany, odczyt 0). Stride `0xC58` bez zmian → save-safe. `stan[]` to **status UI**, nie ścieżka transportu — patrz `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` §5/§6 i [`PLAN-2026-11-29-S3B-TABELA-STATUSOW.md`](PLAN-2026-11-29-S3B-TABELA-STATUSOW.md) |
 | 5b | tabela tekstów dóbr (`goods.ini` → manager `0x511698`, getter `FUN_0042F710`) | **0..67** (wymaga wpisu `stringn N`) | **OK od 15.12** | nazwa dobra to id `good*2` (+1 dla liczby mnogiej) w managerze tekstów (`FUN_0042be0f`, `stringidmultiplier 2`). **Brak wpisu `stringn N` ⇒ `FUN_0042F710` zwraca NULL** ⇒ NULL-deref w UI (`0x43968A` — pomiar tekstu, `0x4E23E5` — tooltip). **Inwariant: każde dobro, które może trafić do `selgood`/`prodmap` jednostki, musi mieć `stringn N` w `goods.ini`** (dobra 0..66 obowiązkowo; 67+ tylko gdy istnieją). Kontrola: `.ai/scripts/verify_goods_text_ids.py`, uzupełnianie: `.ai/scripts/ensure_goods_names.py`. **Strażnik (15.12):** `EtapC` hookuje `GetGoodString` (RVA `0x2F710`) → przy `NULL` zwraca `"?"` + log, więc brak nazwy nie wywala UI (dowód: żaden caller nie testuje wskaźnika nazwy na `NULL` — wszędzie trafia do funkcji dereferencujących) |
 | 6 | **budynek-instancja** (`pBld`, stride `0x7E0`): `+0x118`, `+0x328`, `+0x430`, `+0x538` | **66 slotów** (pojemność magazynu) | **OK od 26.11 (P-B)** | Tablice indeksowane **slotem** z `revmap`, nie numerem dobra. 7 akcesorów ilości dobra miało strażnik `cmp good,0x43` → podniesiony do `0x7F` (dobra 0..126). 66 to limit fizycznej pojemności magazynu, nie limit numeru dobra |
 | 7 | granice indeksu dobra w runtime (`cmp …,0x42` → `0x43` → `0x7F`) | **127** | **OK dla 0..126 w warstwie budynku** | 34 wpisy `0x43`, 108 wpisów `0x7F`, 9 przywróconych `0x42` w `patches_ext.h` (audyt 26.11) |
-| 8 | pętle `0x37` (55) — rejestracja krajobrazu, parser `logicgood`, AI tragarza | **55** | **limit dla 56+** | patrz §5 |
+| 8 | pętle `0x37` (55) — rejestracja krajobrazu, parser `logicgood`, AI tragarza, free-barter | **66** (S2a/S2a-b/S4a) | **limit dla 67+** | `0x412B98` mapa krajobrazu → 0..126 (S4a, cave `0x4F2680`, `tag >= 2`); `0x415149` parser `logicgood` → 1..66 (S2a); `0x467608` wyszukiwarka A → 0..66 (23.11); `0x467939` wyszukiwarka B → 0..66 (S2a-b); pętle UI panelu `0x4AA4AD`/`0x4AA58D` → 1..66 (S2a); free-barter: init listy `0x4CB6B5` + refresh `0x4CC0DE` → 1..66 (S2a-b). Dla 67+: S2 + `0x7F` |
 | 9 | pętla planisty `0x45FC5A`: rekordy dóbr `[0x511420] + good*0xD0`, zakres `0xD0..0x6720` (dobra 1..126) → 2 × 66 dwordów na stosie | **1..126 od 26.11 (P-B)** | **OK dla transportu 67+** | `0x0005FD14`: `0x35A0` → `0x6720`. Tablice A/B **zostają 66** — liczba trafień ≤ liczba slotów magazynu (66), bo oba predykaty (`0x4316F3`, `0x43179D`) wymagają slotu z `revmap`. Guard `0x0005FD04` (`0x42`) **zostaje** jako zabezpieczenie. `0x45F87E` bez zmian (iteruje wpisy magazynu, nie numery dóbr) |
 
 > **Poprawka 24.11 (inwentarz P1 + etap S1):** lista zapasów `house_type` ma **66** slotów,
@@ -189,7 +189,7 @@ flagi `+0x2C` i `+0x184` (po 55 B, brak miejsca na 127) oraz statyczna tabela d�
 handlowych `.rdata 0x4F6590` (7 × 14 dwordów, dobra 1..55). Szczegóły:
 [`HANDOFF-2026-12-12-S4-AUDYT-TOOLKIT-M0.md`](HANDOFF-2026-12-12-S4-AUDYT-TOOLKIT-M0.md) §4.
 
-| 10 | `vehicletypes` `logicgood` (dopuszczone dobra w pojeździe) | **55** | obejście | hook `0x44B9BD` (licznik `logicgood`) |
+| 10 | `vehicletypes` `logicgood` (dopuszczone dobra w pojeździe) | **66** (S2a) | **limit dla 67+** | parser `0x415149` przyjmuje 1..66, slot bajtowy w `revmap` 127 (S2a); dane: `vehicletypes.ini` typy 1,2,3,4,6 mają 60 wpisów (sloty 56..66 = 49..59); hook `0x44B9BD` deleguje dla `good <= 67` z flagą do oryginału (własny slot), syntetyczny slot tylko dla 68+ |
 | 11 | format zapisu gry | layout 66 | **limit** | zmiana rozmiaru tablic = konflikt z istniejącymi save'ami |
 | 12 | dane (`houses.ini`, `goodtypes.ini`) | dowolne | **OK** | `logicstock`/`logicproduction` — brak limitu 66 w formacie |
 
@@ -278,6 +278,44 @@ brak kolizji), `.ai/scripts/test_phase2_s2a_layout.py` (symulacja parsera, 60 sl
 wiersze panelu, nazwy UI), `.ai/scripts/add_s2a_vehiclegoods.py` (dane, idempotentny).
 
 Kryteria testu w grze: patrz [`HANDOFF-2026-12-19-S2a-HANDEL-56-66.md`](HANDOFF-2026-12-19-S2a-HANDEL-56-66.md) §5.
+
+### 3b.2. Etap S2a-b — free-barter 56..66 + handel krajowy AI (19.12.2026, **kod gotowy, test w grze pending**)
+
+Domknięcie handlu 56..66 po S2a (panel zakładek + transport już działały — test węglem
+19.12). Dwa podsystemy na 55:
+
+**(A) Okno free-barter** (`FUN_004CB396` gałąź else + handler `FUN_004CBE7A` msg 0x7EE):
+lista dóbr `1..55` (init `cmp eax,0x37` @ `0x4CB6B3`), wiersze give `this+0x78+good*4`
+/ receive `this+0x180+good*4`, refresh `cmp [ebp+0x14],0x37` @ `0x4CC0DB`. Kolizja dla
+good 66: `receive[66] = +0x288` = pole scrolla (write-only — skan vtable 19 wpisów +
+grep decomp: zero odczytów). Rozwiązanie: scroll `+0x288 → +0x2B4`, obiekt
+`operator_new(0x2b4) → 0x2b8` (2 alokacje: `0x4A8ED7`/`0x4AADF3` — jedyne 2
+`call 0x4cb396`), `give[66] = +0x180` (slot 0 receive, nieczytany), pola umów
+`+0x28C..+0x2B4` nietknięte (gałęzie wykluczające się), lista na stosie 75 dwordów
+(66 się mieści), qsort → `GetGoodString` (nazwy 56..66 są + strażnik „?").
+
+**(B) Handel krajowy AI** (stanomata `FUN_0046D53A` z dispatchera `0x46BAD7`):
+wyszukiwarka A `FUN_0046733F` miała pętlę już `0..66` (wpis `0x00067608`, 23.11);
+wyszukiwarka B `FUN_00467617` (`cmp [ebp-8],0x37` @ `0x467939`) → `0x42`. Stary
+bloker „przed S2" (odczyt `vehicletype+0x78+good*4` poza tablicą) zniósł S2a
+(mapa bajtowa 127 + cave `movsx`). Walidacja `FUN_0046E52E` (1..0x42) i wykonanie
+(msg 0x32/0x33 → `FUN_0041C787`/`FUN_0041CA07`, bez granic) — OK bez zmian.
+
+**6 patchów** (`patches_ext.h` 925 → **931**, blok `PHASE2-S2a-B`): `0x000CB6B5`
+`37→42`, `0x000A8ED8`/`0x000AADF4` `0x2b4→0x2b8`, `0x000CB4CC` `+0x288→+0x2B4`,
+`0x000CC0DE` `37→42`, `0x0006793C` `37→42`. Generator:
+`.ai/scripts/gen_phase2_s2a_b.py` (`--verify` OK: bajty orig., 9 sygnatur strukturalnych,
+membership `cmp edi,0x38` = dobro specjalne 56 — **nie granica, nie patchować**,
+2 call sites, symulacja układu, 0 kolizji). `EtapC.dll` 117 248 B
+(SHA256 `5BC12B566306EB38EA00AA3579249DC09148F424DEA48406CE5B29248D3A8BC2`);
+`cnmod_hook.dll` rebuild — kod identyczny z `CC3BE9A6...` (różnica 7 B = PE
+TimeDateStamp), nowy SHA `EC084A52...`; backup `G:\Games\CnMod-backups\S2a-b_20261219_150528\`.
+
+Ograniczenie danych: magazyny AI (typy 1/7/8/9) mają `logicstock` 1..55 + 66 — w
+free-barter nowy wiersz to **tylko 66 (Węgiel)**; 57..65 wymaga `logicstock` w
+magazynach (osobna decyzja). Kwirk: dobro 56 jest waniliowo „specjalne"
+(`FUN_0042CF8F` = {16..23, 56}) i mapuje się na grupę `0x10`. Pełny opis:
+[`HANDOFF-2026-12-19-S2a-B-FREE-BARTER.md`](HANDOFF-2026-12-19-S2a-B-FREE-BARTER.md).
 
 ---
 
@@ -533,6 +571,14 @@ Kolejność (każdy krok z osobnym testem; **nie robić wszystkiego naraz**):
 | P3b | `vehicletype`: trzy tablice per-dobro (`+0x2C`, `+0x78`, `+0x184`) + tabela dóbr handlowych w `.rdata` | dobra 67..126 widoczne dla pojazdu; `logicgood` przyjmuje 67; pętla `0x37`/`0x62` podniesione |
 | P4 | granice `0x43` → `0x7F` (~44 wpisy) | audyt: 0 z 44 pozostało na `0x43` tam, gdzie trzeba `0x7F` |
 | P5 | pętle `0x37` → `0x7F` (`0x412B98`, `0x415149`, `0x467939`, kategoria `0x45CB72`/`0x45CC7B`) | krajobraz dobra 67 rejestrowany; `logicgood` pojazdu akceptuje 67; AI tragarza widzi 67..126 |
+
+> **Aktualizacja 19.12.2026 (S2a/S2a-b):** `0x415149` (parser `logicgood`) i pętle UI
+> panelu zakładek `0x4AA4AD`/`0x4AA58D` → `0x42` (1..66, **S2a**); `0x467939`
+> (wyszukiwarka krajowa B `FUN_00467617`) → `0x42` (0..66, **S2a-b**; wyszukiwarka A
+> `0x467608` miała `0x43` już od 23.11); free-barter: init listy `0x4CB6B5` +
+> refresh msg 0x7EE `0x4CC0DE` → `0x42` (**S2a-b**). `0x412B98` → 0..126 (**S4a**).
+> Zostały w P5 dla 67+: kategoria `0x45CB72`/`0x45CC7B` oraz podniesienie S2a/S2a-b
+> do `0x7F` po wdrożeniu S2 (flagi/`lgps` poza rekordem).
 
 > **Aktualizacja 13.12.2026 (S4a):** `0x412B98` **ZROBIONE** (code cave `0x4F2680`,
 > 0..126, zapis tylko dla `tag >= 2`) po unikalnych `landscapetype` w danych

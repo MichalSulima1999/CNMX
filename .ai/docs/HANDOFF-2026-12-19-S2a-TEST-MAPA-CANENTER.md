@@ -1,4 +1,4 @@
-# HANDOFF 2026-12-19 (wieczór) — S2a: test w grze ZALICZONY + naprawa `hook_canenter_44b9fd` + mapa-fixture handlu
+# HANDOFF 2026-12-19 — S2a: test w grze ZALICZONY + naprawa `hook_canenter_44b9fd` + mapa-fixture handlu
 
 **Status: test handlu węglem (dobro 66) w grze — ZALICZONY (potwierdzenie użytkownika
 „działa handel węglem"). Po drodze: crash `0xC0000096` przy ładowaniu mapy z

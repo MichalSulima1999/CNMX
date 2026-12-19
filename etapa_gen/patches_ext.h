@@ -1263,6 +1263,25 @@ static const Patch PATCHES[] = {
     { 0x00F66F8, 0, 4, { 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S2a: tabela handlu g6[6] = dobro 64" },
     { 0x00F66FC, 0, 4, { 0x41, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S2a: tabela handlu g6[7] = dobro 65" },
     /* === KONIEC PHASE2-S2a === */
+    /* === PHASE2-S2a-B === */
+    /* S2a-b 2026-12-19: FREE-BARTER 56..66 + HANDEL KRAJOWY AI
+       Okno free-barter (FUN_004CB396 galaz else): init listy 1..66,
+       scroll +0x288 -> +0x2B4 (write-only; receive[66]=+0x288),
+       obiekt 0x2b4 -> 0x2b8 (2 alokacje: 0x4A8ED7/0x4AADF3),
+       refresh msg 0x7EE 1..66. Krajowa B FUN_00467617: petla 0..66
+       (A FUN_0046733F juz miala 0..66 od 23.11; bloker 'przed S2'
+       zniweczony przez mape bajtowa revmap S2a).
+       Uwaga: cmp ...,0x38 @0x4CB711/0x4CB82E/0x4CB9CD to membership
+       dobr specjalnych {16..23,56} - NIE granica, nie patchowac.
+       Dowody: disasm 19.12 (gen_phase2_s2a_b.py STRUCT), skan vtable
+       0x4F7A70: +0x288 write-only, +0x28C = pole galazie umow. */
+    { 0x00CB6B5, 0, 1, { 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S2a-b: builder okna handlu - init listy dobr 1..55 -> 1..66 (cmp eax,0x37 @0x4CB6B3, imm8 +2)" },
+    { 0x00A8ED8, 0, 4, { 0xB8, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S2a-b: alokacja okna handlu 0x2b4 -> 0x2b8 (FUN_004A8A1E, push 0x2b4 @0x4A8ED7)" },
+    { 0x00AADF4, 0, 4, { 0xB8, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S2a-b: alokacja okna handlu 0x2b4 -> 0x2b8 (FUN_004AAA8B, push 0x2b4 @0x4AADF3)" },
+    { 0x00CB4CC, 0, 4, { 0xB4, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S2a-b: pole scrolla okna handlu +0x288 -> +0x2B4 (mov [esi+disp32],eax @0x4CB4CA)" },
+    { 0x00CC0DE, 0, 1, { 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S2a-b: handler msg 0x7EE - petla odswiezania wierszy 1..55 -> 1..66 (cmp [ebp+0x14],0x37 @0x4CC0DB)" },
+    { 0x006793C, 0, 1, { 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }, "S2a-b: wyszukiwarka krajowa B FUN_00467617 petla 0..55 -> 0..66 (cmp [ebp-8],0x37 @0x467939)" },
+    /* === KONIEC PHASE2-S2a-B === */
 }; // === SPRITE RENDERER BOUND CHECK REMOVED ===
        // WARN (2026-10-30): FUN_0042f798 jb->jmp patch removed - replaced by
        // EtapC data patch 0x0015EB2 which extends FUN_00415e8a loop to cover
