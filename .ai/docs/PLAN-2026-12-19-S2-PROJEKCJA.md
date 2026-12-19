@@ -1,9 +1,23 @@
 # PLAN — S2 (dobra 67..126 w handlu i transporcie): rozpoznanie i projekcja (19.12.2026)
 
-Dokument planistyczny (read-only). Stan: **rozpoznanie zakończone, decyzja projektowa
-oczekuje na użytkownika**. Kontekst: S2a (panel zakładek 56..66) + S2a-b (free-barter
+Dokument planistyczny (read-only). Stan: **decyzje S2-0 PODJĘTE 19.12 (pytanie w
+sesji): OPCJA B (powiększenie rekordu instancji + migracja loadera puli pojazdów,
+wzorzec S4a) + polityka dobra testowego: 67-70 tymczasowo, wycofać po teście
+(wzorzec 14.12)**. Kontekst: S2a (panel zakładek 56..66) + S2a-b (free-barter
 + handel krajowy AI) WDROŻONE i przetestowane (19.12). Decyzja użytkownika 19.12:
 „Pełne S2 (67..126)".
+
+> **Notatka do opcji B (projekcja layoutu, do potwierdzenia dysasemblacją w S2-2):**
+> najtańszy dla migracji wariant to **prefiks + ogon**: pola `+0x000..+0x337` bez
+> zmian (stary zapis = prefiks), trzy tablice slotowe (3 × 127 B) przeniesione w
+> nowy ogon rekordu (`+0x54C..`), manifest 21×12 B **bez zmian** w `+0x400..+0x4FC`
+> (sub-obiekt od `+0x338` traci tylko tablice — wewnętrzne offsety `+0xC8/+0xCC/+0xD0`
+> zostają), stare miejsce tablic `+0x338..+0x3FE` = padding. Stride `0x54C → ~0x6D0`.
+> Migracja (hook w `cnmod_hook`, wzorzec `FUN_0042688A`/S4a): rekordy od końca,
+> `memmove(base+i*nowy, base+i*stary, 0x54C)` + remap 3 tablic (stare 66 B → nowe
+> 127 B, reszta zera) + `this+0x08 = nowy stride`. Patchy offsetów tablic:
+> `B634/B67B/B6A3` (+0x338→+0x54C), `B772/B7B5` (+0x37A→+0x5CD), `B83D/B865`
+> (+0x3BC→+0x64E) — do inwentaryzacji skanem dysplajsmentów.
 
 ---
 
@@ -133,18 +147,52 @@ Manifest 21×12 B (`+0x400..+0x4FC`) — niezbadane, czy UI/zapis zależą od ni
 `B8E8/B910/B96E`. Zrezygnowanie z niego zwalnia 252 B na tablice.
 - Wariant badawczy; **NA RAZĘ ODRADZANY** (nieznane skutki uboczne).
 
-## 4. Etapy (proponowana kolejność — do decyzji użytkownika)
+## 4. Etapy (DECYZJA S2-0: opcja B + dane testowe 67..70 tymczasowo, wycofać po teście)
+
+### Kamień milowy: S2-1 sam w sobie jest testowalny w grze!
+Dobra 67..70 dostają sloty **60..63** (licznik `logicgood` = 60 wpisów + 4 = 64 ≤ 66),
+a sloty 60..65 **mieszczą się w istniejących tablicach kontenera 66 B** — więc po
+samym S2-1 transport i handel dobrami 67..70 działają **bez ruszania rekordu
+instancji**. S2-2 (stride) odblokowuje dopiero dobra 73+ (sloty 66+). To dzieli
+ryzykowną zmianę stride'u na osobny, testowany etap.
 
 | etap | zakres | przybliżenie |
 |---|---|---|
-| S2-0 | decyzja: opcja A/B/C + polityka dobra testowego (67 „Dobra 67" jest; 68+ wymagają nazw; czy testowe wycofać po teście — lekcja 14.12) | — |
-| S2-1 | warstwa vt: flagi 67..126 w strefie `+0xF7..` (parser + czytelnicy: hook `0x44B9BD`, pętle panelu `0x4AA4AD/0x4AA58D` → 1..126, tabela 32 sloty opcjonalnie), licznik slotów | ~10-15 patchów |
-| S2-2 | kontener: zależnie od opcji (A: side pool; B: stride+migracja; C: sloty współdzielone + licznik 66) | A: ~20-25, B: ~40-55, C: ~3-5 |
-| S2-3 | UI/handel: free-barter listy/refresh → 1..126 (+ układ tablic give/receive dla 127 — osobny podproblem), pętle krajowe `0x46733F/0x467617/0x46E52E` → 126, umowy ✔ | ~8-12 patchów |
-| S2-4 | dane testowe: nazwy (`goods.ini` id 136+), `goodtypes.ini` type 68..70 (tymczasowe), `logicstock/logicproduction`, `vehicletypes.ini logicgood 68..70`, mapa-fixture; test w grze; **wycofanie danych testowych** (wzorzec 14.12) albo decyzja „to rzeczywiste surowce" | dane + test |
+| S2-0 | ~~decyzja~~ **PODJĘTA 19.12: opcja B + testowe 67..70 tymczasowo (wycofać po teście, wzorzec 14.12)** | — |
+| S2-1 | warstwa vt (patrz §4a) — flagi/reader branching, range imm, licznik; **test w grze z dobrami 67..70** | ~10-14 patchów |
+| S2-2 | kontener: stride `0x54C→0x6D0` (~250 miejsc imm, triage), remap 3 tablic, migracja `FUN_0040B7B1` (wzorzec S4a); test: stare zapisy + dobro 73+ | ~150-260 patchów (mechanicznych) + hook |
+| S2-3 | UI/handel: free-barter tablice dla 127 dobr (podproblem §5.2), pętle krajowe `0x46733F/0x467617/0x46E52E` → `0x7E`, umowy ✔ | ~8-12 patchów |
+| S2-4 | dane testowe 67..70 (nazwy `goods.ini` id 136+, `goodtypes.ini`, `logicstock/logicproduction`, `logicgood`, mapa-fixture) → test → **wycofanie** albo decyzja „rzeczywiste surowce" | dane + test |
 
 Każdy etap: generator `gen_phase2_s2_x.py --verify`, test układu, build z grą
 zamkniętą, backup DLL, kryteria testu w handoffie, commit PL.
+
+### §4a. S2-1 — inwentarz miejsc (dysasemblacja 19.12)
+
+Formuła flag: `flag(good) = good ≤ 66 ? vt[0x2C+good] : vt[0xB4+good]`
+(dla 67..126: `+0xF7..+0x132` — martwa strefa, 60 B). Trzy miejsca w EXE to
+**dokładnie 5 B** (zmieści się `E9 jmp rel32` → cave od `0x4F26B0`; S2a zużył
+`0x4F26A0..0x4F26AD`):
+
+| VA | instrukcja | rola | patch |
+|---|---|---|---|
+| `0x41514B` | `cmp eax,0x42` (po S2a) | range parsera `logicgood` | imm `0x42→0x7E` (**edycja wpisu S2a**, precedens S3-B2) |
+| `0x415152` | `C6 44 30 2C 01` `mov BYTE [eax+esi+0x2C],1` | **zapis flagi** | `E9`→cave: `good≤66` → stary zapis, else `[esi+eax+0xB4]` |
+| `0x4AA4AD` | `cmp edi,0x42` (po S2a) | range pętli „extra" | imm `0x42→0x7E` (edycja wpisu S2a) |
+| `0x4AA454` | `80 7C 38 2C 00` `cmp BYTE [eax+edi+0x2C],0` | **odczyt flagi** (extra) | `E9`→cave z odtworzeniem ZF + `jmp 0x4AA459` |
+| `0x4AA58D` | `cmp esi,0x42` (po S2a) | range pętli „załadowane" | imm `0x42→0x7E` (edycja wpisu S2a) |
+| `0x4AA569` | `80 7C 30 2C 00` `cmp BYTE [eax+esi+0x2C],0` | **odczyt flagi** (załadowane) | `E9`→cave + `jmp 0x4AA56E` |
+| hook `0x44B9BD` | `cnmod_hook: hook_slot_44b9bd` | flaga `VT_GOOD_FLAG=0x2C` dla `good ≥ 66` | rozgałęzienie: `67..126` → bajt `+0xB4+good` (nasz kod) |
+
+Bez zmian: revmap (bajt 127 ✔ S2a), licznik `[vt+0x28]` (dword, do 120 ✔),
+zapis slotu `0x41515A` (bajt ✔ S2a), tabela `0x4F6590` (32 wolne sloty — opcjonalnie
+przypisać 67..70 dla estetyki zakładek; dobra bez slotu w tabeli i tak trafiają
+do wiersza „extra").
+
+**Uwaga (pętla „extra", ciało `0x4AA44C..0x4AA4A3`):** po odczycie flagi szuka
+dobra w 7 grupach tabeli (14 wpisów, `[ebx+0x11C]` + `ecx+0x38` na grupę); brak
+w grupie → wiersz extra `[ebx+ecx*4+0x26C]`. Dobra 67..126 bez slotu w tabeli
+trafią do wiersza extra ✔ (działa od razu).
 
 ## 5. Ryzyka i otwarte pytania
 
