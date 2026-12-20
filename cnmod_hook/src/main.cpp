@@ -1137,6 +1137,18 @@ static int32_t __fastcall hook_gate_431f37(void* self, void* edx, int32_t good)
             for (uint32_t i = 0; i < g_modGoodN; i++) {
                 if (g_tablePatchMask & (1u << i)) continue;   // juz zalatwiony
                 const ModdedGood& g = g_modGoods[i];
+                // FIX S2-1 (20.12): wpisy z carry_type/carry_source == 0 nie maja
+                // jawnej tabeli niesienia - POMIJAMY. Wcześniej dst=src=rekord 0:
+                // "self-copy" + stemplik +0x10=good na bazowym rekordzie (korupcja
+                // rekordu 0 = good 70 na końcu pętli) oraz BRAK ramek niesienia dla
+                // dobr 67..69 -> tragarze "sunący" po mapie i kandydat w crashu
+                // (log 20.12: [table] good=67..70: typ 0 <- 0).
+                if (g.carryType == 0 || g.carrySource == 0) {
+                    g_tablePatchMask |= (1u << i);
+                    clog("[table] good=%u: pomijam tabele niesienia (carry_type/source=0)\n",
+                         g.good);
+                    continue;
+                }
                 char* dst = base + g.carryType * 0x184;
                 char* src = base + g.carrySource * 0x184;
                 if (src[0] != 0) {

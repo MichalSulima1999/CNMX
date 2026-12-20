@@ -10,9 +10,12 @@ Cztery pliki (wszystkie poza gitem, backup *.bak_s21_<stamp> obok):
    stockslots 0) nietknięty. Idempotentne (pomija gdy `logicgood 67` już jest).
 
 2. CN.PLMOD/types/houses.ini (zwykly INI):
-   `logicstock 67..70 <capacity> <flag>` po `logicstock 66 ...` w blokach
-   logictype 1 (HQ), 7, 8, 9 (magazyny) - ta sama pojemnosc/flaga co 66.
-   Smolarz (blok z `logicproduction 66`) NIE jest ruszany - test nie produkuje.
+   `logicstock 67 <capacity> <flag>` po `logicstock 66 ...` w blokach
+   logictype 7, 8, 9 (magazyny) - pojemnosc/flaga jak 66.
+   FIX STORM (20.12): HQ (typ 1) i dobra 68..70 w magazynach USUNETE
+   (fix_s21_storm_data.py) - fantomowy popyt planisty 0x45FC5A bez producenta;
+   HQ nie jest potrzebny do testu handlu miedzy magazynami, a jedyna umowa
+   fixture to 67 <-> 1 (woda). Smolarz (blok z `logicproduction 66`) nietknięty.
 
 3. Data/logic/goodtypes.ini (zwykly INI, bez licznika):
    minimalne martwe rekordy type 68..70 (wzorzec wycofanej smoly 14.12:
@@ -48,7 +51,12 @@ REG = ROOT / "CN.PLMOD" / "types" / "cnmx_goods.ini"
 
 VT_TYPES = {1, 2, 3, 4, 6}
 GOODS = [67, 68, 69, 70]
-HOUSE_TYPES = {1: (150, 1), 7: (45, 0), 8: (70, 0), 9: (120, 0)}
+# FIX STORM (20.12, fix_s21_storm_data.py): HQ (typ 1) USUNIETY - logicstock
+# 67..70 w HQ planista 0x45FC5A traktowal jako popyt (fantomowe zadania dla
+# tragarzy bez producenta). Magazyny (7/8/9): TYLKO dobro 67 (umowa trade-test);
+# 68..70 w magazynach = czysty fantom (nie sa w zadnej umowie fixture).
+HOUSE_TYPES = {7: (45, 0), 8: (70, 0), 9: (120, 0)}
+HOUSE_GOODS = [67]
 HEADER_RE = re.compile(r"^(<CULTURES_CIF_BEGIN><[0-9A-Fa-f]+><)([0-9A-Fa-f]{8})(>.*)$")
 
 REG_COAL = [
@@ -153,7 +161,7 @@ def do_houses(write: bool) -> bool:
                 has67 = True
         if typ in HOUSE_TYPES and stock66 is not None and not has67:
             cap, flag = HOUSE_TYPES[typ]
-            newln = [f"logicstock {g} {cap} {flag}" for g in GOODS]
+            newln = [f"logicstock {g} {cap} {flag}" for g in HOUSE_GOODS]
             inserts.append((stock66 + 1, newln))
             changed = True
             print(f"  houses: typ {typ} - +{len(newln)} logicstock po L{stock66 + 1}")
@@ -250,8 +258,9 @@ def verify() -> int:
     # 2. houses
     lines, _, _, _ = read_lines(HOUSES)
     n67 = sum(1 for ln in lines if ln.strip().startswith("logicstock 67"))
-    print(f"houses: logicstock 67 x{n67} (oczekiwane 4: typy 1/7/8/9)")
-    ok &= n67 == 4
+    n68 = sum(1 for ln in lines if ln.strip().startswith("logicstock 68"))
+    print(f"houses: logicstock 67 x{n67} (oczekiwane 3: typy 7/8/9), logicstock 68 x{n68} (oczekiwane 0)")
+    ok &= n67 == 3 and n68 == 0
     # 3. goodtypes
     lines, _, _, _ = read_lines(GT)
     have = set()
