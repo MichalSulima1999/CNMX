@@ -198,23 +198,65 @@ parser `logicgood` `0x415149` (`cmp eax,0x37`) i pętle UI `0x4AA4AB`/`0x4AA58B`
 Szczegóły: handoff 15.12 §10, `LIMIT-DOBR.md` §3b, narzędzie
 `.ai/scripts/analyze_trade_limits.py`.
 
+**Handel dobrami 56..66 (S2a, 19.12) — WDROŻONY i ZALICZONY w grze.**
+`revmap` vehicletype (`+0x78`) = mapa bajtowa 127 (`init 0x42→0x7F` +
+`rep stosb`, parser `logicgood` i zapis slotu bajtem, cave `0x4F26A0`, pętle UI
+`0x4AA4AB`/`0x4AA58B`), 11 wolnych slotów tabeli `.rdata 0x4F6590` (dobra
+56..66 = sloty 49..59), `vehicletypes.ini` +`logicgood` w 5 typach. Test w
+grze: `[slot66] good=66 -> revmap slot=59 (S2a)` ×280 861, handel węglem
+działa. Po drodze naprawa `hook_canenter_44b9fd` (`ret 4`, 1 arg — był
+`ret 8` = crash `0xC0000096` przy `attachtovehicle`). Szeregi:
+`HANDOFF-2026-12-19-S2a-HANDEL-56-66.md`, `...-S2a-TEST-MAPA-CANENTER.md`,
+`LIMIT-DOBR.md` §3b.1.
+
+**S2a-b (19.12) — free-barter 56..66 + handel krajowy AI; ZALICZONY („Działa”).**
+6 patchów (`0xCB6B5`/`0xCC0DE`/`0x6793C` `37→42`, okno free-barter
+`+0x288→+0x2B4`, obiekt `0x2b4→0x2b8`), `patches_ext.h` 925→931; uwaga:
+`cmp edi,0x38` @`0x4CB711/0x4CB82E/0x4CB9CD` = membership dóbr specjalnych
+{16..23,56}, NIE granica. `HANDOFF-2026-12-19-S2a-B-FREE-BARTER.md`.
+
+**S2-1 (19–20.12) — flagi `logicgood` 67..126 + dane testowe 67..70;
+ZALICZONY w grze 20.12 („Działa”).** Etap 1 S2 wg
+`PLAN-2026-12-19-S2-PROJEKCJA.md` (decyzja S2-0: opcja B — powiększenie
+rekordu instancji pojazdu `0x54C→0x6D0` + migracja loadera `FUN_0040B7B1` —
+oraz testowe dobra 67..70 tymczasowo). Sloty 60..63 mieszczą się w istniejących
+tablicach kontenera 66 B → S2-1 testowalne bez zmian zapisywanego rekordu.
+Flagi 67..126 w martwej strefie vt `+0xF7..+0x132`: `flag = good>66 ?
+vt[0xB4+good] : vt[0x2C+good]`; 3 miejsca EXE → `E9`→cave 25 B
+(`0x4F26B0/D0/F0`), range-imm `0x1514B/0xAA4AD/0xAA58D` `0x42→0x7E`; hook
+rozdziela flagi + nowy rejestr `CN.PLMOD/types/cnmx_goods.ini`. **15 patchów**
+(931→**946**, blok `PHASE2-S2-1`; `EtapC.dll` 118 272 B SHA `D43D6D67…D18E`);
+`cnmod_hook.dll` po hotfixie `[table]` 281 600 B SHA `DA96EA26…64CF`.
+Test w grze zaliczony po 4 hotfixach danych/hooka (wszystkie w handoffie §11–14):
+(1) fantomowy popyt — HQ bez `logicstock 67..70`, magazyny tylko 67;
+(2) `[table]` pomija wpisy `carry_type/source=0` (korupcja rekordu 0 tabeli
+niesienia); (3) rekord 67 w `goodtypes.ini` zminimalizowany; (4) przepełnienie
+`addgoods 67 200`; **właściwy ROOT CAUSE ślizgania i zwiechy: `landscapetype 1`
+(„void”) na dobrach 67..70** — callbacki źródła planisty (`FUN_0045FE0A`/
+`FUN_0045FFB3`) porównują LogicType obiektu krajobrazu z `landscapetype`
+kandydata, więc każdy kafel „void” udawał stertę 67 → pętla → busy-wait
+dyspozytora (145 mln wywołań). Fix danych:
+`fix_s21_good67_landscapetype.py` — typy **91..94 `cnmx_void`** w
+`landscapetypes.cif` (bez obiektów w `landscapes.cif`) + `landscapetype`
+67..70 → 91..94 w `goodtypes.ini` i `cnmx_goods.ini`.
+`HANDOFF-2026-12-19-S2-1-FLAGI-67-126.md` (§1–14), `LIMIT-DOBR.md` §3b.3.
+
 **Otwarte:** duplikaty `type` 27/49/59/60 w `goodtypes.ini`, precedencja `.ini` vs `.cif`
 w nazwach, nazwa assetu `wonder semiramis schr…` (uszkodzona we wszystkich backupach),
 **testy w grze: S1, S4a, S3-B1** (`unit+0x21C` — blokuje transport dóbr 67..126),
 **czyszczenie starych zapisów** (`selgood`/`stan[]` dla dóbr bez nazwy) oraz
 **przeliczanie `stan[]` po wczytaniu zapisu**,
-oraz Phase 2: **S2** (`vehicletype` — trzy tablice per-dobro
-`+0x2C`/`+0x78`/`+0x184` + statyczna tabela dóbr handlowych w `.rdata` `0x4F6590`;
-40–60 patchów, patrz `LIMIT-DOBR.md` §3b), **S4b** (druga AI tragarza `0x467939` —
-zablokowana przez S2).
+oraz Phase 2 (S2-1 zaliczony): **S2-2** (stride instancji `0x54C→0x6D0` +
+migracja loadera `FUN_0040B7B1`; odblokowuje dobra 73+), **S2-3** (free-barter
+127 + pętle krajowe → `0x7E`), **S2-4** (wycofanie danych testowych 67..70).
 Transport działa dla **całej puli 1..66**; nowy surowiec ≤ 66 wymaga tylko danych
 (`logicstock` + `logicproduction`), bez zmian w kodzie.
 
-**Następny krok:** **test w grze naprawy 15.12** (klik smolarza → brak crashu →
-klik „Węgiel" → `selgood=66` → **zapisać grę**, 6 kryteriów w handoffie 15.12 §5),
-potem **test w grze S4a** (8 kryteriów w handoffie 13.12 §7) + test
-po wycofaniu smoły (7 kryteriów w handoffie 14.12 §6), potem
-S3-B1 i S2; równolegle — po zielonym świetle użytkownika —
+**Następny krok:** **S2-2** (powiększenie rekordu instancji pojazdu `0x54C→0x6D0`
++ migracja `FUN_0040B7B1`, wzorzec S4a `FUN_0042688A`, remap tablic
+`B634/B67B/B6A3`→`+0x54C`, `B772/B7B5`→`+0x5CD`, `B83D/B865`→`+0x64E`),
+potem **S2-3** i **S2-4**; zaległe testy w grze (S1, S4a, S3-B1, strażnik 15.12,
+kryteria 2/3/4/7 S2a); równolegle — po zielonym świetle użytkownika —
 M1 narzędzia GUI (`cnmx-toolkit`, read-only = M0 gotowy). `modkit.py` jest
 zamrożonym prototypem.
 

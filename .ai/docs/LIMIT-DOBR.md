@@ -375,6 +375,11 @@ Kryteria testu §6 handoffu. Pełny opis:
 > + `landscapetype` 67..70 → 91..94 w `goodtypes.ini` i `cnmx_goods.ini`.
 > `check_landscape_map.py` OK (TEST_LT), `ini_normalize` 0, `audit_good_bounds`
 > exit 0. Handoff §14.
+>
+> **Test w grze 20.12 (po typach 91..94): ZALICZONY — „Działa”.** Tragarze nie
+> ślizgają się, gra się nie zacina, handel 67 ↔ 1 działa. **S2-1 domknięty**
+> (handoff §15). Dalej: S2-2 (stride instancji `0x54C→0x6D0` + migracja
+> `FUN_0040B7B1`), S2-3, S2-4.
 
 ---
 
