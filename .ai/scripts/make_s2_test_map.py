@@ -47,9 +47,13 @@ NEW_GUID = "mapguid 11 210 51 203 196 206 169 74 165 39 194 172 83 50 49 1"  # u
 AI_STOCK_ANCHOR = 'sethouse 3 "viking stock" 1 1 120 192 1002'
 AI_STOCK_END = 'addgoods "wood" 10'
 
+# FIX STORM (20.12): zapas 67 = 200 wiecej niz max logicstock (45/70/120) -
+# bez tego planista magazynu FUN_0045F87E widzi niedobor (stock < max na
+# liscie zapasow bld+0x38) i tworzy zadania "dostarcz 67" bez zrodla
+# (petla planistow = zamulona gra). 68 wiecej nie dodajemy - magazyny nie
+# maja logicstock 68..70 (hotfix 1 z 20.12).
 ADD_GOODS_BLOCK = [
-    "addgoods 67 20",
-    "addgoods 68 20",
+    "addgoods 67 200",
     "addgoods 4 20",
 ]
 

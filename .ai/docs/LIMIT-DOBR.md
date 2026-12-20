@@ -350,6 +350,17 @@ Dane testowe (TYMCZASOWE, backupy `*.bak_s21_*`): `vehicletypes.ini` `logicgood
 Kryteria testu §6 handoffu. Pełny opis:
 [`HANDOFF-2026-12-19-S2-1-FLAGI-67-126.md`](HANDOFF-2026-12-19-S2-1-FLAGI-67-126.md).
 
+> **Hotfixy 20.12 (test w grze):** silnik S2-1 DZIAŁA (`[slot66] good=67 ->
+> revmap slot=60 (S2a/S2-1)`), ale dane testowe wywołały burzę planisty:
+> ROOT CAUSE = niedobór zapasu 67 na liście zapasów budynku (`bld+0x38`,
+> planista magazynu `FUN_0045F87E`: `stock+frac < max` → zadanie bez źródła
+> → pętla → zawieszenie bez zrzutu). Fixy: (1) HQ bez `logicstock 67..70`,
+> magazyny tylko 67 (`fix_s21_storm_data.py`), (2) hook `[table]` pomija wpisy
+> `carry 0/0` (korupcja rekordu 0 tabeli niesienia), (3) rekord 67 w
+> `goodtypes.ini` minimalny (`fix_s21_good67_record.py` — higiena, nie lekarstwo),
+> (4) **przepełnienie zapasu 67: `addgoods 67 200` > max (`fix_s21_overfill67.py`)
+> — właściwy fix burzy**. Handoff §11-13.
+
 ---
 
 ## 3c. Edytor map (Etap D) — audyt 17.12.2026
