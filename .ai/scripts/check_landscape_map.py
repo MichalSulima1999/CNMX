@@ -39,6 +39,12 @@ DEAD_GOODS = {67: "tar (smoła)"}
 # dozwolone roznice mapy "stara -> nowa" (dodane przez moda)
 EXPECTED_MAP_DIFF = {88: 66, 89: 56, 90: 64}
 
+# Tryb testowy S2-1 (20.12.2026): dobra testowe 67..70 dostaja unikalne typy
+# 91..94 "cnmx_void" (poza typem 1 "void" z mapy!) - patrz
+# fix_s21_good67_landscapetype.py. Brak obiektow LogicType 91..94 w
+# landscapes.cif, wiec planista nie widzi zadnych zrodel krajobrazowych.
+TEST_LT = {91: 67, 92: 68, 93: 69, 94: 70}
+
 
 def read_cp1250(path):
     return path.read_bytes().decode("cp1250", errors="replace")
@@ -76,6 +82,18 @@ def main():
     errors = []
     by_type = parse_goodtypes()
 
+    # Tryb testowy S2-1 (19.12.2026): tymczasowe dane dobr testowych 67..70.
+    # Rejestr CN.PLMOD\types\cnmx_goods.ini zawiera marker "TEST S2-1" - gdy
+    # jest, kontrola martwych dobr (DEAD_GOODS) dla dobr testowych jest
+    # zawieszona. Po wycofaniu danych (S2-4) marker zniknie i kontrola
+    # wroci do pelni.
+    reg_path = HOUSES.parent / "cnmx_goods.ini"
+    test_mode = reg_path.exists() and "TEST S2-1" in read_cp1250(reg_path)
+    TEST_GOODS = {67, 68, 69, 70}
+    expected = dict(EXPECTED_MAP_DIFF)
+    if test_mode:
+        expected.update(TEST_LT)
+
     # --- 1. mapa: stara (0..55) vs nowa (0..126, tag >= 2) ---
     old = {}
     for slot in range(0, 0x38):
@@ -98,12 +116,12 @@ def main():
         a, b = diff[tag]
         nm = by_type.get(b, (0, "?"))[1] if b is not None else "-"
         print("   map[%3d]: stara=%s -> nowa=%s (%s)" % (tag, a, b, nm))
-    for tag, good in sorted(EXPECTED_MAP_DIFF.items()):
+    for tag, good in sorted(expected.items()):
         if diff.get(tag, (None, None))[1] != good:
             errors.append("map[%d] powinno wskazywac good %d, jest %s"
                           % (tag, good, diff.get(tag, (None, None))[1]))
     for tag, (a, b) in diff.items():
-        if tag not in EXPECTED_MAP_DIFF:
+        if tag not in expected:
             errors.append("niezamierzona zmiana mapy: map[%d] %s -> %s" % (tag, a, b))
 
     # --- 2. kolizje tagow ---
@@ -135,6 +153,14 @@ def main():
             errors.append("good %d uzywa landscapetype %d, brak takiego typu w .cif"
                           % (new[tag], tag))
     for dead, name in DEAD_GOODS.items():
+        if test_mode and dead in TEST_GOODS:
+            # w trybie testowym S2-1 dobro testowe ma unikalny typ 91..94
+            # (cnmx_void, brak obiektow na mapie) - sprawdzamy to nizej
+            want = TEST_LT.get(by_type.get(dead, (0, "", {}))[0])
+            if want != dead:
+                errors.append("test good %d nie ma unikalnego typu z TEST_LT %s"
+                              % (dead, sorted(TEST_LT.items())))
+            continue
         if dead in by_type:
             tag = by_type[dead][0]
             if tag >= 2:
@@ -144,12 +170,14 @@ def main():
                 if f in by_type[dead][2]:
                     errors.append("good %d (%s) ma pole %s - nie jest wycofany"
                                   % (dead, name, f))
-    for tag in sorted(EXPECTED_MAP_DIFF):
+    for tag in sorted(expected):
         if tag not in lt_types:
             errors.append("landscapetype %d uzywany przez mape nie istnieje w .cif" % tag)
-    print("   typow w .cif: %d (89=%s 90=%s 91=%s)"
-          % (len(lt_types), 89 in lt_types, 90 in lt_types, 91 in lt_types))
-    print("   type 91 obecny: %s (oczekiwano: NIE)" % (91 in lt_types))
+    print("   typow w .cif: %d (89=%s 90=%s 91=%s 92=%s 93=%s 94=%s)"
+          % (len(lt_types), 89 in lt_types, 90 in lt_types, 91 in lt_types,
+             92 in lt_types, 93 in lt_types, 94 in lt_types))
+    print("   TEST_LT (cnmx_void) obecne w .cif: %s (tryb testowy=%s)"
+          % (all(t in lt_types for t in TEST_LT), test_mode))
 
     # --- 4. sterty (.cif) ---
     print()
@@ -163,6 +191,10 @@ def main():
     ls_types = set(int(m) for m in re.findall(r"(?m)^%02%LogicType\s+(\d+)\s*$", ls))
     if 91 in ls_types:
         errors.append("w landscapes.cif jest obiekt z LogicType 91 (sterta smoły)")
+    if test_mode:
+        for t, g in sorted(TEST_LT.items()):
+            if t in ls_types:
+                errors.append("w landscapes.cif jest obiekt LogicType %d (typ testowy dobra %d)" % (t, g))
     for tag in sorted(EXPECTED_MAP_DIFF):
         if tag not in ls_types:
             errors.append("brak sterty dla landscapetype %d" % tag)
@@ -192,14 +224,6 @@ def main():
     print()
     print("== %s ==" % HOUSES)
     houses = read_cp1250(HOUSES)
-    # Tryb testowy S2-1 (19.12.2026): tymczasowe dane dobr testowych 67..70.
-    # Rejestr CN.PLMOD\types\cnmx_goods.ini zawiera marker "TEST S2-1" - gdy
-    # jest, kontrola martwych dobr (DEAD_GOODS) dla dobr testowych jest
-    # zawieszona. Po wycofaniu danych (S2-4) marker zniknie i kontrola
-    # wroci do pelni.
-    reg_path = HOUSES.parent / "cnmx_goods.ini"
-    test_mode = reg_path.exists() and "TEST S2-1" in read_cp1250(reg_path)
-    TEST_GOODS = {67, 68, 69, 70}
     if test_mode:
         print("   TEST MODE S2-1 (marker w cnmx_goods.ini) - kontrola dead-goods %s zawieszona"
               % sorted(TEST_GOODS))

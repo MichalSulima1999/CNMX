@@ -360,6 +360,21 @@ Kryteria testu §6 handoffu. Pełny opis:
 > `goodtypes.ini` minimalny (`fix_s21_good67_record.py` — higiena, nie lekarstwo),
 > (4) **przepełnienie zapasu 67: `addgoods 67 200` > max (`fix_s21_overfill67.py`)
 > — właściwy fix burzy**. Handoff §11-13.
+>
+> **Piąty test (sesja D 20.12 22:05) — ROOT CAUSE `landscapetype 1` ("void"):**
+> dobra 67..70 miały `landscapetype 1`, a typ 1 w `landscapetypes.cif` to "void"
+> (`allowedoneverything 1`, `maximumValency 100`). Callbacki wyszukiwania źródeł
+> w `FUN_0045FC5A` (`FUN_0045FE0A`/`FUN_0045FFB3`) porównują LogicType obiektu
+> krajobrazu z `landscapetype` kandydata (`puVar1[0x43+i]` = tablica
+> `auStack_198`) ⇒ każdy kafel "void" udawał stertę 67 ⇒ tragarze biegali na
+> puste kafle (`[c23e] ret=0`), pętla planisty → busy-wait dyspozytora
+> (`[disp#hb] ... job=9`, 145 mln wywołań) = zwiecha. Granice 0x42 w
+> akcesorach zapasu są już z patchowane (`0x43194C/0x4319DF/0x431A90/0x431C80`
+> → 0x7F, `patches_ext.h`). Fix: `fix_s21_good67_landscapetype.py` — typy
+> 91..94 `cnmx_void` w `landscapetypes.cif` (bez obiektów w `landscapes.cif`)
+> + `landscapetype` 67..70 → 91..94 w `goodtypes.ini` i `cnmx_goods.ini`.
+> `check_landscape_map.py` OK (TEST_LT), `ini_normalize` 0, `audit_good_bounds`
+> exit 0. Handoff §14.
 
 ---
 
