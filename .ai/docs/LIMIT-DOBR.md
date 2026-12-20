@@ -321,6 +321,35 @@ magazynach (osobna decyzja). Kwirk: dobro 56 jest waniliowo „specjalne"
 (`FUN_0042CF8F` = {16..23, 56}) i mapuje się na grupę `0x10`. Pełny opis:
 [`HANDOFF-2026-12-19-S2a-B-FREE-BARTER.md`](HANDOFF-2026-12-19-S2a-B-FREE-BARTER.md).
 
+### 3b.3. Etap S2-1 — flagi logicgood 67..126 + dane testowe 67..70 (19.12/20.12.2026, **kod+dane gotowe, test w grze pending**)
+
+Pierwszy etap S2 (decyzje S2-0 w [`PLAN-2026-12-19-S2-PROJEKCJA.md`](PLAN-2026-12-19-S2-PROJEKCJA.md):
+opcja B + dane testowe 67..70 tymczasowo). **Kamień milowy:** dobra 67..70 dostają
+sloty 60..63 (licznik `logicgood` = 64 ≤ 66) i mieszczą się w istniejących tablicach
+kontenera 66 B — S2-1 jest w pełni testowalny **bez zmian rekordu instancji**;
+S2-2 (stride `0x54C→0x6D0` + migracja `FUN_0040B7B1`) odblokowuje dobra 73+.
+
+Mechanizm flag: `+0x70..+0x77` = `stockvector` (ŻYWE, parser `stsv`) → flagi 67..126
+w **martwej strefie `+0xF7..+0x17F`** (dawny revmap DWORD-owy, po S2a nieużywana):
+**formuła `flag = good ≤ 66 ? vt[0x2C+good] : vt[0xB4+good]`** (`+0xF7..+0x132`).
+Trzy miejsca EXE to dokładnie 5 B → `E9 jmp` do cave (25 B każdy): parser-zapis
+`0x415152`→`0x4F26B0`, odczyty panelu `0x4AA454`→`0x4F26D0` / `0x4AA569`→`0x4F26F0`;
+range-imm `0x1514B/0xAA4AD/0xAA58D` `0x42→0x7E` (edycje wpisów S2a, precedens S3-B2).
+`cnmod_hook`: `hook_slot_44b9bd` z rozgałęzieniem odczytu flagi. **Nowy rejestr
+`CN.PLMOD\types\cnmx_goods.ini`** (węgiel + TEST 67..70, marker `TEST S2-1` —
+`check_landscape_map.py` ma tryb testowy na basis tego markera).
+
+**15 patchów** (`patches_ext.h` 931→**946**, blok `PHASE2-S2-1`) + 3 imm-edicje;
+`EtapC.dll` 118 272 B SHA `D43D6D67…D18E`, `cnmod_hook.dll` 281 600 B
+SHA `92EEDA9D…3937`; backup `G:\Games\CnMod-backups\S2-1_20261219_171429\`.
+Dane testowe (TYMCZASOWE, backupy `*.bak_s21_*`): `vehicletypes.ini` `logicgood
+67..70` ×5 typów (sloty 60..63), `houses.ini` `logicstock 67..70` w typach 1/7/8/9
+(54 wpisy/blok ≤ 66), `goodtypes.ini` martwe rekordy 68..70, `goods.ini` nazwy
+68..70 („Dobra 68..70"; 67 od 15.12). Fixture: `CN.PLMAPS\S2_TEST67`
+(`make_s2_test_map.py`; umowy `67 ↔ 4` na AI 1002, handlarz + handcart).
+Kryteria testu §6 handoffu. Pełny opis:
+[`HANDOFF-2026-12-19-S2-1-FLAGI-67-126.md`](HANDOFF-2026-12-19-S2-1-FLAGI-67-126.md).
+
 ---
 
 ## 3c. Edytor map (Etap D) — audyt 17.12.2026

@@ -192,7 +192,20 @@ def main():
     print()
     print("== %s ==" % HOUSES)
     houses = read_cp1250(HOUSES)
+    # Tryb testowy S2-1 (19.12.2026): tymczasowe dane dobr testowych 67..70.
+    # Rejestr CN.PLMOD\types\cnmx_goods.ini zawiera marker "TEST S2-1" - gdy
+    # jest, kontrola martwych dobr (DEAD_GOODS) dla dobr testowych jest
+    # zawieszona. Po wycofaniu danych (S2-4) marker zniknie i kontrola
+    # wroci do pelni.
+    reg_path = HOUSES.parent / "cnmx_goods.ini"
+    test_mode = reg_path.exists() and "TEST S2-1" in read_cp1250(reg_path)
+    TEST_GOODS = {67, 68, 69, 70}
+    if test_mode:
+        print("   TEST MODE S2-1 (marker w cnmx_goods.ini) - kontrola dead-goods %s zawieszona"
+              % sorted(TEST_GOODS))
     for dead in DEAD_GOODS:
+        if test_mode and dead in TEST_GOODS:
+            continue
         for pat in ("logicstock %d " % dead, "logicproduction %d" % dead):
             if pat in houses:
                 errors.append("houses.ini zawiera `%s` (dobro %d wycofane)" % (pat, dead))

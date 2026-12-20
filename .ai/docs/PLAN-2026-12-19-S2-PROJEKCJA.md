@@ -159,7 +159,7 @@ ryzykowną zmianę stride'u na osobny, testowany etap.
 | etap | zakres | przybliżenie |
 |---|---|---|
 | S2-0 | ~~decyzja~~ **PODJĘTA 19.12: opcja B + testowe 67..70 tymczasowo (wycofać po teście, wzorzec 14.12)** | — |
-| S2-1 | warstwa vt (patrz §4a) — flagi/reader branching, range imm, licznik; **test w grze z dobrami 67..70** | ~10-14 patchów |
+| S2-1 | warstwa vt (patrz §4a) — flagi/reader branching, range imm, licznik; **test w grze z dobrami 67..70** — **WDROŻONE 19/20.12 (15 patchów, 946; test pending): [`HANDOFF-2026-12-19-S2-1-FLAGI-67-126.md`](HANDOFF-2026-12-19-S2-1-FLAGI-67-126.md)** | ~10-14 patchów (faktycznie 15+3 imm) |
 | S2-2 | kontener: stride `0x54C→0x6D0` (~250 miejsc imm, triage), remap 3 tablic, migracja `FUN_0040B7B1` (wzorzec S4a); test: stare zapisy + dobro 73+ | ~150-260 patchów (mechanicznych) + hook |
 | S2-3 | UI/handel: free-barter tablice dla 127 dobr (podproblem §5.2), pętle krajowe `0x46733F/0x467617/0x46E52E` → `0x7E`, umowy ✔ | ~8-12 patchów |
 | S2-4 | dane testowe 67..70 (nazwy `goods.ini` id 136+, `goodtypes.ini`, `logicstock/logicproduction`, `logicgood`, mapa-fixture) → test → **wycofanie** albo decyzja „rzeczywiste surowce" | dane + test |

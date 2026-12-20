@@ -84,8 +84,13 @@ static const uintptr_t VA_GATE_431F37 = 0x431F37;  // revmap dobro->slot; arg = 
 static const uintptr_t VA_VT_GET_4374F0 = 0x4374F0;
 static const uintptr_t VA_SLOT_44B9BD    = 0x44B9BD;
 static const uint32_t  VT_GOOD_COUNT     = 0x28;   // liczba wpisow logicgood
-static const uint32_t  VT_GOOD_FLAG      = 0x2C;   // flagi logicgood (+good)
-static const int32_t   VT_FLAG_MAX       = 67;     // good 56..67 -> wolne 0x64..0x6F
+static const uint32_t  VT_GOOD_FLAG      = 0x2C;   // flagi logicgood dobr 1..66 (+good)
+static const uint32_t  VT_GOOD_FLAG_S2_1 = 0xB4;   // flagi logicgood dobr 67..126 (S2-1):
+// 0xB4+67=0xF7 .. 0xB4+126=0x132 - martwa strefa po S2a (dawny revmap DWORD-owy
+// 0x78..0x17F; S2a zajela tylko 0x78..0xF6). +0x70..+0x77 = stockvector (ZYWE,
+// INI stsv - potwierdzone w parserze FUN_00414DE0), wiec flagi 67+ nie moga tam rec.
+static const int32_t   VT_FLAG_MAX_S2A   = 66;     // dobra z flaga pod 0x2C+good (S2a: 56..66)
+static const int32_t   VT_FLAG_MAX       = 126;    // S2-1: maksymalna flaga logicgood (0xB4+good)
 static const uint32_t  CT_VT_INDEX       = 0x1E8;  // indeks rekordu vehicletypes w kontenerze
 
 // Diagnostyka transportu (2026-11-18) - TYLKO LOG, zero zmian stanu.
@@ -2123,16 +2128,25 @@ static int32_t __fastcall hook_slot_44b9bd(void* self, void* edx, int32_t good)
 
         // S2a (2026-12-18): dobro 66 ma prawdziwy slot w mapie BAJTOWEJ revmap
         // (EtapC: 0x44B9C2 -> cave 0x4F26A0), jesli parser logicgood przyjal
-        // wpis. Flaga `vt+0x2C+good` dla dobr 56..67 trafia w wolne bajty
-        // rekordu 0x64..0x6F (skan: zero uzyc 0x64..0x72). Wtedy oddajemy
+        // wpis. Flaga `vt+0x2C+good` dla dobr 56..66 trafia w wolne bajty
+        // rekordu 0x64..0x6E (skan: zero uzyc 0x64..0x72). Wtedy oddajemy
         // oryginalowi - inaczej wracamy do starego slotu syntetycznego.
-        if (vt && good <= (int32_t)VT_FLAG_MAX
-            && *(uint8_t*)(vt + VT_GOOD_FLAG + good) != 0) {
+        // S2-1 (2026-12-19): dobra 67..126 maja flage pod `vt+0xB4+good`
+        // (0xF7..0x132 - martwa strefa po S2a; EtapC: parser 0x415152 -> cave
+        // 0x4F26B0, pętle panelu 0x4AA454/0x4AA569 -> cave 0x4F26D0/0x4F26F0).
+        int32_t flagOff = -1;
+        if (good <= (int32_t)VT_FLAG_MAX_S2A) {
+            flagOff = (int32_t)(VT_GOOD_FLAG + (uint32_t)good);
+        } else if (good <= (int32_t)VT_FLAG_MAX) {
+            flagOff = (int32_t)(VT_GOOD_FLAG_S2_1 + (uint32_t)good);
+        }
+        if (vt && flagOff >= 0
+            && *(uint8_t*)(vt + (size_t)flagOff) != 0) {
             g_nSlot66++;
             int32_t real = o_slot_44b9bd(self, edx, good);
             if (IsModdedGood((uint32_t)good) && g_nSlot66Log < 200) {
                 g_nSlot66Log++;
-                clog("[slot66] container=%p vt=%p vtIdx=%u good=%d -> revmap slot=%d (S2a) (#%llu)\n",
+                clog("[slot66] container=%p vt=%p vtIdx=%u good=%d -> revmap slot=%d (S2a/S2-1) (#%llu)\n",
                      self, vt, vtIdx, good, real, (unsigned long long)g_nSlot66);
             }
             return real;
