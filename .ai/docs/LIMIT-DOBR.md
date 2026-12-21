@@ -422,7 +422,7 @@ Dalej: test w grze (stary zapis → migracja → zapis `0x6D0` → wczytanie),
 S2-3 (free-barter 127 + pętle krajowe → `0x7E`), S2-4 (wycofanie danych
 testowych 67..70).
 
-### 3b.5. Etap S2-3 - handel 67..126: okno free-barter 127 dobr + petle AI (21.12.2026, **kod gotowy, test w grze pending**)
+### 3b.5. Etap S2-3 - handel 67..126: okno free-barter 127 dobr + petle AI (21.12.2026, **WDROZONY, TEST W GRZE 21.12 ZALICZONY - "Dziala"**)
 
 **22 wpisy** (blok `PHASE2-S2-3`, `patches_ext.h` **1213 -> 1235**).
 (A) Okno free-barter `FUN_004CB396` + handler msg 0x7EE `FUN_004CBE7A`:
@@ -457,7 +457,13 @@ verify OK, build `etapc\build.bat` OK (gra zamknieta).
 `cnmod_hook.dll` nietkniety (283 136 B SHA `3B80C0EE...AEE8`). Backup:
 `G:\Games\CnMod-backups\S2-3_20261221-225037\`. Kryteria testu i rollback:
 [`HANDOFF-2026-12-21-S2-3-HANDEL-67-126.md`](HANDOFF-2026-12-21-S2-3-HANDEL-67-126.md).
-Dalej: test w grze S2-3 (razem z S2-2), potem S2-4 (wycofanie danych 67..70).
+**Wynik testu 21.12 (~23:24-23:27): ZALICZONY** - `logs/etapc.log`
+`patches applied: 1235/1235 ok`, `logs/crash.txt` 0 B, w logu `good=67`
+(`htype=9 -> slot=50`, bramki `4316F3`/`431F37`). `GetGoodString` dla
+119..126 zwraca "?" (brak nazw w `goods.ini` - dane, straznik OK).
+S2-2 migracja starego zapisu: log `stride 0x6D0 (zapis aktualny) - bez
+migracji` -> nadal do osobnego testu na starym save. Dalej: S2-4
+(wycofanie danych testowych 67..70).
 
 ---
 

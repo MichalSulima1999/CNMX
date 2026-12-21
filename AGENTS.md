@@ -262,7 +262,7 @@ na 7 istniejących zapisach (`test_phase2_s2_2_layout.py` OK, wszystkie mają
 `LIMIT-DOBR.md` §3b.4.
 
 **S2-3 (21.12 wieczorem) — handel 67..126: okno free-barter 127 dóbr + pętle AI;
-kod + DLL gotowe, TEST W GRZE DO ZROBIENIA.** 22 wpisy w bloku `PHASE2-S2-3`
+ZALICZONY W GRZE 21.12 („Działa”, 1235/1235, `crash.txt` 0 B).** 22 wpisy w bloku `PHASE2-S2-3`
 (`patches_ext.h` 1213→**1235**; 12 nadpisuje wpisy S2a-b/„węgiel 66”, 10 nowych).
 (A) Okno free-barter `FUN_004CB396` + handler msg 0x7EE `FUN_004CBE7A`: `receive`
 `+0x180→+0x2B8` (za polami umów `+0x28C..+0x2B3` i scrollem `+0x2B4`), obiekt
@@ -290,7 +290,7 @@ w nazwach, nazwa assetu `wonder semiramis schr…` (uszkodzona we wszystkich bac
 **testy w grze: S1, S4a, S3-B1** (`unit+0x21C` — blokuje transport dóbr 67..126),
 **czyszczenie starych zapisów** (`selgood`/`stan[]` dla dóbr bez nazwy) oraz
 **przeliczanie `stan[]` po wczytaniu zapisu**,
-oraz Phase 2 (S2-1 zaliczony, **S2-2 i S2-3 kod gotowy — test w grze pending**):
+oraz Phase 2 (S2-1 i **S2-3 zaliczone**, **S2-2 kod gotowy — migracja starego zapisu do testu**):
 **S2-2** (stride instancji `0x54C→0x6D0` + migracja loadera `FUN_0040B7B1`;
 odblokowuje dobra 73+), **S2-3** (handel 67..126: free-barter 127 + pętle AI;
 planer osady i okna jednostki poza zakresem), **S2-4** (wycofanie danych testowych
@@ -298,15 +298,13 @@ planer osady i okna jednostki poza zakresem), **S2-4** (wycofanie danych testowy
 Transport działa dla **całej puli 1..66**; nowy surowiec ≤ 66 wymaga tylko danych
 (`logicstock` + `logicproduction`), bez zmian w kodzie.
 
-**Następny krok:** **test S2-3 w grze** (kryteria w
-`HANDOFF-2026-12-21-S2-3-HANDEL-67-126.md` §5: free-barter 127 + wiersz dobra 67,
-barter, handel krajowy AI, transport/kontener, regresja 1..55/66/umów) **razem z
-testem S2-2** (stary zapis → migracja `[save] pula pojazdow: MIGRACJA stride 0x54C
+**Następny krok:** **S2-4** (wycofanie danych testowych 67..70) + **test migracji
+starego zapisu S2-2** (stary save → `[save] pula pojazdow: MIGRACJA stride 0x54C
 -> 0x6D0`, zapis/wczytanie z nowym stride, regresja 67..70/66; kryteria w
-`HANDOFF-2026-12-21-S2-2-STRIDE-0x6D0.md` §6), potem **S2-4** (wycofanie danych
-testowych 67..70); zaległe testy w grze (S1, S4a, S3-B1, strażnik 15.12, kryteria
-2/3/4/7 S2a); równolegle — po zielonym świetle użytkownika — M1 narzędzia GUI
-(`cnmx-toolkit`, read-only = M0 gotowy).
+`HANDOFF-2026-12-21-S2-2-STRIDE-0x6D0.md` §6; sesja 21.12 użyła zapisu z nowym
+stride — bez migracji); zaległe testy w grze (S1, S4a, S3-B1, strażnik 15.12,
+kryteria 2/3/4/7 S2a); równolegle — po zielonym świetle użytkownika — M1 narzędzia
+GUI (`cnmx-toolkit`, read-only = M0 gotowy).
 `modkit.py` jest zamrożonym prototypem.
 
 ## 10. Szybka ściąga adresów
