@@ -24,7 +24,7 @@ pierwszą zmianą. Dokumentacja projektu jest po polsku i po polsku prowadzimy c
 
 | Komponent | Rola | Źródło |
 |---|---|---|
-| `EtapC.dll` | Patche danych i kodu w pamięci (tabele, limity, dispatcher). **1213 wpisów** w `etapa_gen/patches_ext.h`. | `etapc/src/EtapC.cpp` |
+| `EtapC.dll` | Patche danych i kodu w pamięci (tabele, limity, dispatcher). **1235 wpisów** w `etapa_gen/patches_ext.h`. | `etapc/src/EtapC.cpp` |
 | `cnmod_hook.dll` | Hooki behawioralne MinHook (**42 wywołania `install_one`** — w tym migracje zapisu S4a i S2-2). | `cnmod_hook/src/main.cpp` |
 
 Zasady podziału:
@@ -261,25 +261,52 @@ na 7 istniejących zapisach (`test_phase2_s2_2_layout.py` OK, wszystkie mają
 `S2-2_20261221-213348\`. Handoff: `HANDOFF-2026-12-21-S2-2-STRIDE-0x6D0.md`,
 `LIMIT-DOBR.md` §3b.4.
 
+**S2-3 (21.12 wieczorem) — handel 67..126: okno free-barter 127 dóbr + pętle AI;
+kod + DLL gotowe, TEST W GRZE DO ZROBIENIA.** 22 wpisy w bloku `PHASE2-S2-3`
+(`patches_ext.h` 1213→**1235**; 12 nadpisuje wpisy S2a-b/„węgiel 66”, 10 nowych).
+(A) Okno free-barter `FUN_004CB396` + handler msg 0x7EE `FUN_004CBE7A`: `receive`
+`+0x180→+0x2B8` (za polami umów `+0x28C..+0x2B3` i scrollem `+0x2B4`), obiekt
+`0x2B8→0x4B8`, `give[1..126]=+0x7C..+0x270`, `receive[1..126]=+0x2BC..+0x4B0`;
+ramka listy `sub esp 0x24C→0x318` (+ epilog `0x318`, odczyty argumentów
+`[esp+0x26C/0x270]→[0x338/0x33C]`), memset `0x244→0x444` przez cave `0x4F2720`
+(`mov ebx,0x444; push ebx; mov ebx,0x244; jmp 0x4CB3E3` — `ebx=0x244` dla 2×
+`operator_new(0x244)`), alokacje `0x4A8ED8`/`0x4AADF4` `→0x4B8`; init/refresh
+list `0x4CB6B5`/`0x4CC0DE` `→0x7E`; handler `lea esi,[ebx+0x2BC]`,
+`lea edi,[esi-0x240]`. (B) Pętle handlu/transportu AI: `0046733F` `0x467608→0x7E`,
+`00467617` `0x46793C→0x7E`, `0046E52E` `0x46E59C→0x7F`, `00467BCC` `0x467BFC→0x7F`,
+`0046CFD2` `0x46D07C→0x7F`, `0046D0AC` `0x46D176→0x7F`, `0046D265` `0x46D389→0x7E`,
+`0045FA5C` `0x45FAFA` `0x35A0→0x6730` (127 rekordów goodtypes; tablice 66 dwordów
+bezpieczne — manifest pojazdu limit 21 wpisów). Poza S2-3 (udokumentowane): planer
+osady `0x470CB0`/`FUN_00455F86` (struktury 66 wpisów) i okna jednostki
+`0x4C6BF7`/`0x4C742F`; `0x38` to membership dóbr specjalnych {16..23,56}.
+Weryfikacja: `gen_phase2_s2_3.py --verify` OK, `audit_good_bounds` 1235 exit 0,
+`ini_normalize` 0 zmian, S2-2/S2a/S4a/S1 verify OK, build `etapc\build.bat` OK;
+`EtapC.dll` 126 464 B SHA `C593051E…6CD05`; `cnmod_hook.dll` nietknięty
+(`3B80C0EE…AEE8`); backup `S2-3_20261221-225037`. Handoff:
+`HANDOFF-2026-12-21-S2-3-HANDEL-67-126.md`, `LIMIT-DOBR.md` §3b.5.
+
 **Otwarte:** duplikaty `type` 27/49/59/60 w `goodtypes.ini`, precedencja `.ini` vs `.cif`
 w nazwach, nazwa assetu `wonder semiramis schr…` (uszkodzona we wszystkich backupach),
 **testy w grze: S1, S4a, S3-B1** (`unit+0x21C` — blokuje transport dóbr 67..126),
 **czyszczenie starych zapisów** (`selgood`/`stan[]` dla dóbr bez nazwy) oraz
 **przeliczanie `stan[]` po wczytaniu zapisu**,
-oraz Phase 2 (S2-1 zaliczony, **S2-2 kod gotowy — test w grze pending**):
+oraz Phase 2 (S2-1 zaliczony, **S2-2 i S2-3 kod gotowy — test w grze pending**):
 **S2-2** (stride instancji `0x54C→0x6D0` + migracja loadera `FUN_0040B7B1`;
-odblokowuje dobra 73+), **S2-3** (free-barter 127 + pętle krajowe → `0x7E`),
-**S2-4** (wycofanie danych testowych 67..70).
+odblokowuje dobra 73+), **S2-3** (handel 67..126: free-barter 127 + pętle AI;
+planer osady i okna jednostki poza zakresem), **S2-4** (wycofanie danych testowych
+67..70).
 Transport działa dla **całej puli 1..66**; nowy surowiec ≤ 66 wymaga tylko danych
 (`logicstock` + `logicproduction`), bez zmian w kodzie.
 
-**Następny krok:** **test S2-2 w grze** (stary zapis → migracja `[save] pula
-pojazdow: MIGRACJA stride 0x54C -> 0x6D0`, zapis/wczytanie z nowym stride,
-regresja 67..70/66; kryteria w `HANDOFF-2026-12-21-S2-2-STRIDE-0x6D0.md` §6),
-potem **S2-3** (free-barter 127 + pętle krajowe → `0x7E`) i **S2-4**
-(wycofanie danych testowych 67..70); zaległe testy w grze (S1, S4a, S3-B1,
-strażnik 15.12, kryteria 2/3/4/7 S2a); równolegle — po zielonym świetle
-użytkownika — M1 narzędzia GUI (`cnmx-toolkit`, read-only = M0 gotowy).
+**Następny krok:** **test S2-3 w grze** (kryteria w
+`HANDOFF-2026-12-21-S2-3-HANDEL-67-126.md` §5: free-barter 127 + wiersz dobra 67,
+barter, handel krajowy AI, transport/kontener, regresja 1..55/66/umów) **razem z
+testem S2-2** (stary zapis → migracja `[save] pula pojazdow: MIGRACJA stride 0x54C
+-> 0x6D0`, zapis/wczytanie z nowym stride, regresja 67..70/66; kryteria w
+`HANDOFF-2026-12-21-S2-2-STRIDE-0x6D0.md` §6), potem **S2-4** (wycofanie danych
+testowych 67..70); zaległe testy w grze (S1, S4a, S3-B1, strażnik 15.12, kryteria
+2/3/4/7 S2a); równolegle — po zielonym świetle użytkownika — M1 narzędzia GUI
+(`cnmx-toolkit`, read-only = M0 gotowy).
 `modkit.py` jest zamrożonym prototypem.
 
 ## 10. Szybka ściąga adresów

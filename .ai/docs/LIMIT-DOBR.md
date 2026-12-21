@@ -422,6 +422,43 @@ Dalej: test w grze (stary zapis → migracja → zapis `0x6D0` → wczytanie),
 S2-3 (free-barter 127 + pętle krajowe → `0x7E`), S2-4 (wycofanie danych
 testowych 67..70).
 
+### 3b.5. Etap S2-3 - handel 67..126: okno free-barter 127 dobr + petle AI (21.12.2026, **kod gotowy, test w grze pending**)
+
+**22 wpisy** (blok `PHASE2-S2-3`, `patches_ext.h` **1213 -> 1235**).
+(A) Okno free-barter `FUN_004CB396` + handler msg 0x7EE `FUN_004CBE7A`:
+`receive[g]` przeniesione z `+0x180` na **`+0x2B8`** (`receive[1]=+0x2BC`,
+`receive[126]=+0x4B0`, koniec `+0x4B4`), obiekt **`0x4B8`** (alokacje
+`0x4A8ED8`/`0x4AADF4`), `give[1..126]=+0x7C..+0x270`; pola umow
+`+0x28C..+0x2B3` i scroll `+0x2B4` **nietkniete**. Ramka listy w builderze:
+`sub esp,0x24C -> 0x318`, epilog `add esp,0x318`, odczyty argumentow
+`[esp+0x26C/0x270] -> [0x338/0x33C]` (+0xCC), lista 126 dwordow konczy sie na
+`S0`. Memset buildera `0x244 -> 0x444` przez cave **`0x4F2720`**
+(`mov ebx,0x444; push ebx; mov ebx,0x244; jmp 0x4CB3E3` - `ebx=0x244`
+przywrocone dla 2x `operator_new(0x244)`). Init listy `0x4CB6B5` i refresh
+`0x4CC0DE`: `0x42 -> 0x7E`; handler `lea esi,[ebx+0x2BC]` i
+`lea edi,[esi-0x240]` (`give[1]=+0x7C`).
+(B) Petle handlu/transportu AI: `FUN_0046733F` `0x467608 -> 0x7E`,
+`FUN_00467617` `0x46793C -> 0x7E`, `FUN_0046E52E` `0x46E59C -> 0x7F`,
+`FUN_00467BCC` `0x467BFC -> 0x7F`, `FUN_0046CFD2` `0x46D07C -> 0x7F`,
+`FUN_0046D0AC` `0x46D176 -> 0x7F`, `FUN_0046D265` `0x46D389 -> 0x7E`,
+`FUN_0045FA5C` `0x45FAFA` `0x35A0 -> 0x6730` (127 rekordow goodtypes; dwie
+tablice 66 dwordow na stosie bezpieczne - manifest pojazdu ma limit 21 wpisow,
+wiec kandydatow <= 21).
+**Nie patchowane (poza S2-3):** planer osady `0x470CB0` (`FUN_00470C50`,
+tablica `this+0x280` stride 0x28 = 66 wpisow) i `FUN_00455F86`, okna handlu
+z jednostka `0x4C6BF7` (`FUN_004C6A05`) i `0x4C742F/CB/543` (`FUN_004C7110`);
+`cmp ...,0x38` w oknie/handlu to membership dobr specjalnych `{16..23,56}`.
+**Weryfikacja:** `gen_phase2_s2_3.py --verify` **OK** (22 miejsca, cave,
+symulacja ukladu 1..126, efektywne bajty po 1235 wpisach, 0 nieoczekiwanych
+kolizji), `audit_good_bounds` 1235 exit 0, `ini_normalize` 0 zmian,
+`gen_phase2_s2_2.py`/`gen_phase2_s2a.py`/`gen_phase2_s4a.py`/`gen_phase2_s1.py`
+verify OK, build `etapc\build.bat` OK (gra zamknieta).
+`EtapC.dll` **126 464 B** SHA `C593051E019211CDB82E5AA2DF02B89B3CA69CEBEADABAC21105CE4F8796CD05`;
+`cnmod_hook.dll` nietkniety (283 136 B SHA `3B80C0EE...AEE8`). Backup:
+`G:\Games\CnMod-backups\S2-3_20261221-225037\`. Kryteria testu i rollback:
+[`HANDOFF-2026-12-21-S2-3-HANDEL-67-126.md`](HANDOFF-2026-12-21-S2-3-HANDEL-67-126.md).
+Dalej: test w grze S2-3 (razem z S2-2), potem S2-4 (wycofanie danych 67..70).
+
 ---
 
 ## 3c. Edytor map (Etap D) - audyt 17.12.2026
