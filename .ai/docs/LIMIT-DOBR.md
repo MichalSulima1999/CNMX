@@ -381,9 +381,50 @@ Kryteria testu §6 handoffu. Pełny opis:
 > (handoff §15). Dalej: S2-2 (stride instancji `0x54C→0x6D0` + migracja
 > `FUN_0040B7B1`), S2-3, S2-4.
 
+### 3b.4. Etap S2-2 — rekord instancji pojazdu `0x54C→0x6D0` + migracja (21.12.2026, **kod gotowy, test w grze pending**)
+
+Drugi etap S2 (decyzja S2-0 = opcja B). Rekord instancji pojazdu (pula
+`0x510BE0`, zapisywana) powiększony z `0x54C` do `0x6D0`; trzy tablice ilości
+na slot (66 B) przeniesione do pakowanego ogona 127 B:
+**T1 `+0x338→+0x54C`**, **T2 `+0x37A→+0x5CB`**, **T3 `+0x3BC→+0x64A`**
+(koniec `+0x6C8`, 7 B wyrównania). Prefiks `+0x000..+0x337` i manifest
+`+0x400..+0x4FC` (baza sub-obiektu `+0x338`, pola `+0xC8/+0xCC/+0xD0`)
+bez zmian; stare `+0x338..+0x3FF` = padding zerowy. Odstępstwo od notatki w
+planie (`+0x54C/+0x5CD/+0x64E`) — układ pakowany bez luk.
+
+**267 patchy** (blok `PHASE2-S2-2`, `patches_ext.h` 946→**1213**): 246 `imul`
++ 7 `add` + 2 `push` stride `0x54C→0x6D0`, 1 pula nowej gry `0x40B633`
+`0x42360→0x55280` (`200 × 0x6D0`), 11 stron tablic. Wyjątki (nie patchowane):
+4 fałszywe trafienia UI `+0x54C` (`0x4C1F3D/0x4C2153/0x4C2DFB/0x4C2E60`),
+wskaźnik manifestu `0x44B72F/0x44B829` i fałszywe `0x338` UI/stosu.
+
+**Migracja starych zapisów** (`cnmod_hook`, hook `vehicle_pool_load(40B7B1)`,
+`install_one` 41→42, wzorzec S4a `FUN_0042688A`): po oryginalnym loaderze
+`FUN_0040B7B1` (`thiscall(reader) ret 4`), gdy `this+0x08` (stride z bloku
+`ahax`) == `0x54C`: rekordy od końca `memmove(i*0x54C → i*0x6D0, 0x54C)`,
+remap 3 × 66 B tablic na nowe offsety (pozostałe 61 B każdej = 0, 7 B
+wyrównania = 0), zerowanie `+0x338..+0x3FF` (0xC8 B), `this+0x08 = 0x6D0`
+(następny zapis już nowy; saver `FUN_00430dd0` zapisuje `this+0x08`).
+Stride `0x6D0` → log bez migracji; stride `0`/nieznany/pula NULL/count > 200
+→ log błędu i brak migracji. Log migracji:
+`[save] pula pojazdow: MIGRACJA stride 0x54C -> 0x6D0 (%u rekordow)`.
+
+**Weryfikacja:** `gen_phase2_s2_2.py --verify` OK (267 wpisów, 0 kolizji,
+geometria OK); `test_phase2_s2_2_layout.py` OK (geometria, pula, symulacja
+migracji na wszystkich 7 zapisach `Saves/singleplayer/savegames/*.sav` —
+wszystkie mają `ahax` count=200 stride=0x54C); `audit_good_bounds` 1213 wpisów
+exit 0; `ini_normalize` 0 zmian; build etapc OK (gra zamknięta).
+`EtapC.dll` 124 416 B SHA `C325802B…B690`; `cnmod_hook.dll` 283 136 B
+SHA `3B80C0EE…AEE8`. Backupy: `G:\Games\CnMod-backups\*pre-S2-2.*` oraz
+`S2-2_20261221-213348\`. Pełny opis i kryteria testu:
+[`HANDOFF-2026-12-21-S2-2-STRIDE-0x6D0.md`](HANDOFF-2026-12-21-S2-2-STRIDE-0x6D0.md).
+Dalej: test w grze (stary zapis → migracja → zapis `0x6D0` → wczytanie),
+S2-3 (free-barter 127 + pętle krajowe → `0x7E`), S2-4 (wycofanie danych
+testowych 67..70).
+
 ---
 
-## 3c. Edytor map (Etap D) — audyt 17.12.2026
+## 3c. Edytor map (Etap D) - audyt 17.12.2026
 
 Edytor (`Edytor podstawowy.exe`, SHA256 `75afce6c…9e4c9f5`) to **osobna warstwa**: nie jest
 wymagany do grywalności nowych dóbr, ale jest bramką dla tworzenia map przez GUI.

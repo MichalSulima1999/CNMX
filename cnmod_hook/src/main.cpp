@@ -152,6 +152,7 @@ static const uintptr_t VA_GSMX_LOAD       = 0x41912C; // thiscall(reader) ret 4 
 static const uintptr_t VA_SAVE_LOADER     = 0x425EC5; // cdecl(reader, uchar) - loader zapisu (petla chunkow)
 static const uintptr_t VA_CHUNK_READ      = 0x42A28D; // thiscall(reader) -> naglowek "hoix"+class id
 static const uintptr_t VA_STACK_POOL_LOAD = 0x42688A; // thiscall(reader) ret 4 - loader puli stosow (FUN_0042688a)
+static const uintptr_t VA_VEHICLE_POOL_LOAD = 0x40B7B1; // thiscall(reader) ret 4 - loader puli pojazdow (FUN_0040b7b1)
 static const uintptr_t VA_DRAW_BUILDING   = 0x4B74C8; // thiscall(a,b) ret 8 - rysowanie budynku (uzywa gsmx)
 static const uintptr_t VA_DAT_WORLD_FLAG  = 0x5109F0; // byte: 1 = swiat zainicjowany
 static const uintptr_t VA_DAT_GSMX        = 0x5116D4; // ptr: singleton gsmx
@@ -1943,6 +1944,94 @@ static void* __thiscall hook_stack_pool_load(void* self, void* reader)
     return ret;
 }
 
+// ============================================================================
+// 2026-12-21: MIGRACJA STARYCH ZAPISOW - pula instancji pojazdow (0x510BE0)
+// ============================================================================
+// S2-2 powieksza rekord instancji pojazdu 0x54C -> 0x6D0 (3 tablice ilosci na
+// slot 66 -> 127 B przeniesione do nowego ogona +0x54C/+0x5CB/+0x64A; prefiks
+// +0x000..+0x337 i manifest +0x400..+0x4FC bez zmian; stare miejsce tablic
+// +0x338..+0x3FF = padding). Format zapisu przechowuje stride w naglowku
+// bloku "ahax" (loader FUN_00430d1b czyta go do this+0x08 i adresuje rekordy
+// baza + stride*i; saver FUN_00430dd0 zapisuje this+0x08).
+// Stary zapis ma stride 0x54C, a kod gry po S2-2 liczy juz *0x6D0 -> rekordy
+// trafialyby w smieci. Hook loadera FUN_0040B7B1 (po oryginale): gdy
+// this+0x08 == 0x54C, przenosi rekordy od konca (i*0x54C -> i*0x6D0),
+// remapuje tablice (stare 66 B na nowe offsety, reszta nowej tablicy = 0),
+// zeruje stare +0x338..+0x3FF i ustawia this+0x08 = 0x6D0.
+// Alokacja w loaderze jest juz po nowemu (count*0x6D0; patch 0x40B7F2), jak
+// rowniez nowa gra (FUN_0040B608: 200*0x6D0, patch 0x40B633/0x40B687).
+// ============================================================================
+static const uint32_t VEH_RECORD_SIZE_NEW = 0x6D0;
+static const uint32_t VEH_RECORD_SIZE_OLD = 0x54C;
+static const uint32_t VEH_POOL_MAX_RECS   = 200;   // nowa gra: 200 rekordow (FUN_0040B608)
+static const uint32_t VEH_TBL_LEN_OLD     = 66;
+static const uint32_t VEH_TBL_LEN_NEW     = 127;
+static const uint32_t VEH_T1_OLD = 0x338, VEH_T2_OLD = 0x37A, VEH_T3_OLD = 0x3BC;
+static const uint32_t VEH_T1_NEW = 0x54C, VEH_T2_NEW = 0x5CB, VEH_T3_NEW = 0x64A;
+static const uint32_t VEH_MANIFEST_OFF = 0x400;    // manifest zostaje (+0x338+0xC8)
+
+typedef void* (__thiscall *FnVehiclePoolLoad)(void* self, void* reader);
+static FnVehiclePoolLoad o_vehicle_pool_load = nullptr;
+static uint64_t g_nVehiclePoolLoad = 0, g_nVehiclePoolMigrated = 0;
+
+static void* __thiscall hook_vehicle_pool_load(void* self, void* reader)
+{
+    if (!o_vehicle_pool_load) return self;
+    void* ret = o_vehicle_pool_load(self, reader);
+    g_nVehiclePoolLoad++;
+    if (!self) return ret;
+    uint32_t* mgr = (uint32_t*)self;
+    uint32_t       count     = mgr[1];                 // this+0x04 - liczba rekordow
+    uint32_t       oldStride = mgr[2];                 // this+0x08 - stride Z PLIKU
+    unsigned char* pool      = (unsigned char*)mgr[7]; // this+0x1C - baza puli
+
+    if (oldStride == 0) {
+        clog("[save] pula pojazdow: brak bloku w zapisie (stride=0) - pomijam\n");
+        return ret;
+    }
+    if (oldStride == VEH_RECORD_SIZE_NEW) {
+        clog("[save] pula pojazdow: stride 0x6D0 (zapis aktualny) - bez migracji\n");
+        return ret;
+    }
+    if (oldStride != VEH_RECORD_SIZE_OLD) {
+        clog("[save] BLAD pula pojazdow: nieznany stride 0x%X w zapisie (pula=%p count=%u)\n",
+             oldStride, (void*)pool, count);
+        return ret;
+    }
+    if (!pool && count != 0) {
+        clog("[save] BLAD pula pojazdow: migracja niemozliwa (pula=NULL count=%u stride=0x%X)\n",
+             count, oldStride);
+        return ret;
+    }
+    if (count > VEH_POOL_MAX_RECS) {
+        clog("[save] BLAD pula pojazdow: za duzo rekordow (%u > %u) - pomijam migracje\n",
+             count, VEH_POOL_MAX_RECS);
+        return ret;
+    }
+    // Migracja: rekord i z i*0x54C -> i*0x6D0 (od konca). Prefiks 0x54C B
+    // (pola + manifest) kopiowany bez zmian, tablice 66 B -> nowe offsety,
+    // reszta nowych tablic i stare +0x338..+0x3FF zerowane.
+    for (int i = (int)count - 1; i >= 0; --i) {
+        unsigned char* dst = pool + (size_t)i * VEH_RECORD_SIZE_NEW;
+        unsigned char* src = pool + (size_t)i * VEH_RECORD_SIZE_OLD;
+        memmove(dst, src, VEH_RECORD_SIZE_OLD);
+        memcpy(dst + VEH_T1_NEW, dst + VEH_T1_OLD, VEH_TBL_LEN_OLD);
+        memcpy(dst + VEH_T2_NEW, dst + VEH_T2_OLD, VEH_TBL_LEN_OLD);
+        memcpy(dst + VEH_T3_NEW, dst + VEH_T3_OLD, VEH_TBL_LEN_OLD);
+        memset(dst + VEH_T1_NEW + VEH_TBL_LEN_OLD, 0, VEH_TBL_LEN_NEW - VEH_TBL_LEN_OLD);
+        memset(dst + VEH_T2_NEW + VEH_TBL_LEN_OLD, 0, VEH_TBL_LEN_NEW - VEH_TBL_LEN_OLD);
+        memset(dst + VEH_T3_NEW + VEH_TBL_LEN_OLD, 0, VEH_TBL_LEN_NEW - VEH_TBL_LEN_OLD);
+        memset(dst + VEH_T3_NEW + VEH_TBL_LEN_NEW, 0,
+               VEH_RECORD_SIZE_NEW - (VEH_T3_NEW + VEH_TBL_LEN_NEW)); // wyrownanie ogona
+        memset(dst + VEH_T1_OLD, 0, VEH_MANIFEST_OFF - VEH_T1_OLD);   // stare tablice + 2 B pad
+    }
+    mgr[2] = VEH_RECORD_SIZE_NEW;   // nastepny zapis juz z nowym stride
+    g_nVehiclePoolMigrated++;
+    clog("[save] pula pojazdow: MIGRACJA stride 0x%X -> 0x%X (%u rekordow)\n",
+         oldStride, VEH_RECORD_SIZE_NEW, count);
+    return ret;
+}
+
 // 0x4B74C8 - rysowanie budynku (thiscall 2 arg., ret 8); uzywa gsmx bez null-checku.
 // Zabezpieczenie diagnostyczne: gdy gsmx == NULL -> pomijamy rysowanie (bez crashu).
 typedef void (__fastcall *FnDrawBuilding)(void*, void*, void*, void*);
@@ -2511,6 +2600,8 @@ ok &= install_one("save_loader(425EC5)",VA_SAVE_LOADER,(LPVOID)&hook_save_loader
 ok &= install_one("chunk_read(42A28D)", VA_CHUNK_READ, (LPVOID)&hook_chunk_read, (LPVOID*)&o_chunk_read);
 // 2026-12-14: migracja starych zapisow - rekord stosu 0x184/0x188 -> 0x278 (S4a).
 ok &= install_one("stack_pool_load(42688A)", VA_STACK_POOL_LOAD, (LPVOID)&hook_stack_pool_load, (LPVOID*)&o_stack_pool_load);
+// 2026-12-21: migracja starych zapisow - rekord instancji pojazdu 0x54C -> 0x6D0 (S2-2).
+ok &= install_one("vehicle_pool_load(40B7B1)", VA_VEHICLE_POOL_LOAD, (LPVOID)&hook_vehicle_pool_load, (LPVOID*)&o_vehicle_pool_load);
 ok &= install_one("draw_building(4B74C8)", VA_DRAW_BUILDING,(LPVOID)&hook_draw_building,(LPVOID*)&o_draw_building);
 ok &= install_one("init_landscape_table(412b62)", VA_INIT_LANDSCAPE_TABLE, (LPVOID)&hook_init_landscape_table, (LPVOID*)&o_init_landscape_table);
 // ------ koniec diagnostyki ------
