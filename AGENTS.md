@@ -315,8 +315,9 @@ Edytorze podstawowym; Remik otwiera mapę bez crashu). **Dane poza gitem:** przy
 `EdytorByRemik\ejkfhsnkjehbhouses.ini` (backup `.bak_df_20261226_192858`). **Uruchamianie:**
 `edytor.bat` (menu 1/2 lub `podstawowy`/`remik`) albo `launcher_editor.exe` (bez argumentu
 domyślnie `Edytor podstawowy.exe`, nie gra); `etapd/build.bat` buduje i kopiuje binaria do roota.
-**Do zrobienia:** test mapy `df_test` w grze przez `modlauncher.exe` (nie `edytor.bat` —
-ten jest tylko dla edytorów) + otwarte D-a/D-b/D-c/D-d/pełne D-e.
+**Test w grze (26.12): ZALICZONY** — potwierdzenie użytkownika: „Działa. Są nowe
+budynki w edytorze i widać je w zmodyfikowanej mapie w grze”. **Do zrobienia:**
+otwarte D-a/D-b/D-c/D-d/pełne D-e.
 Handoff: `HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md` (uruchamiacz/etapd w repo),
 `HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md` (D-f), `LIMIT-DOBR.md` §3c.1.
 

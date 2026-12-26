@@ -60,7 +60,8 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
       na liście „Wstawianie budynków”, wstawienie, zapis `sethouse` i ponowne otwarcie mapy
       w Edytorze podstawowym; Remik otwiera mapę z nowymi budynkami (po dodaniu
       `Data\text\pol\strings\gameobjects\houses.ini` i 3 `[GfxHouse]`).
-- [ ] **Test w grze** — wczytanie `df_test.c2m` przez `modlauncher.exe` (nie `launcher_editor.exe`).
+- [x] **Test w grze** — ZALICZONY 26.12.2026 (potwierdzenie użytkownika: „Działa.
+      Są nowe budynki w edytorze i widać je w zmodyfikowanej mapie w grze”).
 
 ### Oś „dobra" (priorytet 2–5, 13 miejsc — macierz w audycie)
 - [ ] **D-a. Identyfikatory dóbr** — `goodgraphics.ini` (`0x449E4B` `cmp ebx,0x42`,

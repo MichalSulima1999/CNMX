@@ -26,9 +26,10 @@ i ponownie wczytać mapę.
   `cnmod_hook.dll` (`3B80C0EE…AEE8`), dane `CN.PLMOD/types/houses.ini`,
   `tribetypes.ini`; WIP użytkownika `cnmod_hook/src/hooks/hook_category.*`
   nie był dotykany.
-- **Test mapy w grze (`CN.PLMOD.exe`):** do wykonania po stronie użytkownika
-  (procedura i kryteria w §7). Edytory są sprawdzone; `launcher_editor.exe`
-  **nie służy do uruchamiania gry**.
+- **Test mapy w grze (`CN.PLMOD.exe`):** **ZALICZONY 26.12.2026** — użytkownik
+  potwierdził: „Działa. Są nowe budynki w edytorze i widać je w zmodyfikowanej
+  mapie w grze”. Edytory sprawdzone; gra uruchamiana przez `modlauncher.exe`
+  (procedura w §7 pozostaje jako dokumentacja).
 
 ## 2. Zakres patchy D-f (343 wpisy)
 
@@ -172,7 +173,11 @@ Pliki śledzone/nowe w repo: `.ai/scripts/gen_editor_df.py` (nowy),
 `.ai/docs/edytor-etap-d.md`, `.ai/docs/LIMIT-DOBR.md`, `AGENTS.md`.
 `etapd/` i `Data/`, `CN.PLMOD/`, `EdytorByRemik/` są poza gitem.
 
-## 7. Test w grze — do wykonania przez użytkownika
+## 7. Test w grze — ZALICZONY 26.12.2026 (potwierdzenie użytkownika)
+
+**Wynik:** użytkownik potwierdził: „Działa. Są nowe budynki w edytorze i widać
+je w zmodyfikowanej mapie w grze.” Poniższa procedura i kryteria zostają jako
+dokumentacja (gra przez `modlauncher.exe`, nie `launcher_editor.exe`).
 
 Kryteria i procedura (gra ma być zamknięta przed podmianą plików/DLL):
 
@@ -196,7 +201,8 @@ Kryteria i procedura (gra ma być zamknięta przed podmianą plików/DLL):
 
 ## 8. Otwarte / następne kroki
 
-- **D-f zamknięte w edytorach**; pozostaje powyższy test mapy w grze.
+- **D-f zamknięte** — edytory zdane, test w grze potwierdzony przez użytkownika
+  26.12 (nowe budynki widoczne na zmodyfikowanej mapie w grze).
 - Nadal otwarte pakiety Etapu D: **D-a** (ikony/`goodtypes.ini`/rozwiązywacz
   nazw), **D-b** (m.in. limit wpisów `logicstock` `0x456B1D`), **D-c**
   (pojazdy), **D-d** (handel), pełne **D-e** (`tribetypes.ini` poza
