@@ -30,8 +30,14 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
   Remik otwiera mapę z nowymi budynkami i pokazuje je na liście (naprawa
   danych: `Data\text\pol\strings\gameobjects\houses.ini` + 3 `[GfxHouse]` w
   `EdytorByRemik\ejkfhsnkjehbhouses.ini`). Przywrócone `Data\Edit` (56 plików).
-- **Do zrobienia:** pakiety D-b (limit wpisów `logicstock` `0x456B1D`), D-c, D-d
-  i pełne D-e pozostają otwarte.
+- **Do zrobienia:** wyłącznie pełne **D-e** (`tribetypes.ini`).
+- **Aktualizacja 26.12.2026 — D-b (zamknięte), D-c (pojazdy 0..126), D-d (`tradeagreement` 1..126) WDROŻONE:**
+  `gen_editor_df.py` / `etapd/src/patches.h` 349 → **379 wpisów** (`--verify` OK). D-b było już pokryte przez D-f
+  (`0x456B1D` celowe `0x42`, max w danych 51). D-c (28 wpisów, cave `0x4DE840..0x4DE8C7`): `vehicletype` `revmap`
+  bajtowa 127 B, flagi 67..126 w `+0xF7..+0x132`, E7/E7b zapis `staticobjects.inc`, E9 guard 66. D-d (2 wpisy):
+  `0x430CF0`/`0x430CFC` `0x37→0x7E`. `EtapD.dll` 86 016 B SHA `FE60A065…D96C`, backup `EtapD_D-cd_20261226-210406\`.
+  Test żywego RAM obu edytorów: `379/379 ok`, `vt 1..4,6` `slots=64`, `rev[66..70]=59..63`, `f66=1`, `f67..70=[1,1,1,1]`.
+  Handoff: [`HANDOFF-2026-12-26-D-b-D-c-D-d-MAGAZYNY-POJAZDY-HANDEL.md`](HANDOFF-2026-12-26-D-b-D-c-D-d-MAGAZYNY-POJAZDY-HANDEL.md).
 - **Aktualizacja 26.12.2026 — D-a (identyfikatory dóbr 0..126) WDROŻONY:** 6 nowych wpisów
   w `.ai/scripts/gen_editor_df.py` / `etapd/src/patches.h` (343 → **349**, `--verify` OK):
   E1 `0x449D8B` (`0x108→0x1FC`), E1b `0x43CAB2` (`0x42→0x7F`, crash-fix NULL-deref),
@@ -76,15 +82,16 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
       `0x47AB55` `cmp eax,0x42→0x7F`), rozwiązywacz nazwa→id (`0x455E78` `cmp esi,0x35A0→0x6730`).
       Zweryfikowane w żywym RAM obu edytorów (`coal` 66, `tar`/`test68..70` 67..70, `slots[66]=92`).
       Szczegóły: [`HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md`](HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md).
-- [ ] **D-b. Magazyny budynków** — `logicstock` (`0x456B1D` limit 66 wpisów, `0x456B4D`
-      dobro ≤ 66), `logicproduction` (`0x456BF2` dobro ≤ 65), `revmap` 66 dwordów
-      (`0x456804`) → mapa bajtowa 127 jak w grze (S1).
-- [ ] **D-c. Pojazdy** — `vehicletypes.ini` `logicgood` (`0x45FCC3` `cmp eax,0x37`),
-      66 slotów (`0x45FA93`), pętla zapisu `staticobjects.inc` (`0x46AA70` `cmp ebx,0x37`),
-      etykiety ładunku (`0x44D2E1` `cmp ebx,0x42`).
-- [ ] **D-d. Handel** — zapis `tradeagreement` (`0x430CF0`, `0x430CFC` `cmp …,0x37`):
-      oba dobra muszą być ≤ 55. **Priorytet najniższy** — handel da się przetestować
-      bez edytora (mapa jest tekstowa, a parser gry `FUN_0041CAAC` nie limituje numeru dobra).
+- [x] **D-b. Magazyny budynków (26.12.2026 — zamknięte, już w D-f)** — `logicstock`
+      (`0x456B4D` `0x7E`), `logicproduction` (`0x456BF2` `0x7F` + zapis bajtowy),
+      `revmap` (`0x456804` → mapa bajtowa 127). `0x456B1D` celowo zostaje `0x42`
+      (`66×12=0x318` do `+0x37C`, max w danych 51).
+- [x] **D-c. Pojazdy (26.12.2026, `379/379 ok` w obu edytorach)** — `vehicletype`
+      `revmap` bajtowa 127 B (E5/E5b `0x45FA93`/`0x45FA9E`, E6c..f `0x45FCD4`/`0x474A91`/`0x474AB3`/`0x474ABB`),
+      `logicgood` 1..126 z flagami 67..126 w `+0xF7..+0x132` (E6a/b `0x45FCC3`/`0x45FCCC`),
+      zapis `staticobjects.inc` (E7/E7b `0x46AA70`/`0x46AA35`), etykiety ładunku (E9 `0x44D2E0`, guard 66).
+- [x] **D-d. Handel (26.12.2026, `379/379 ok` w obu edytorach)** — zapis `tradeagreement`
+      (`0x430CF0`, `0x430CFC` `cmp …,0x37→0x7E`): oba dobra `1..126`.
 - [ ] **D-e. Plemię/zawody** — `tribetypes.ini` (`FUN_0045FE97`, 10 granic `0x37`/`0x42`
       pod `0x4602A5`–`0x4604DA`): job 56 („smolarz") i dobra 66+ odpadają.
 

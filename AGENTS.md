@@ -26,7 +26,7 @@ pierwszą zmianą. Dokumentacja projektu jest po polsku i po polsku prowadzimy c
 |---|---|---|
 | `EtapC.dll` | Patche danych i kodu w pamięci (tabele, limity, dispatcher). **1235 wpisów** w `etapa_gen/patches_ext.h`. | `etapc/src/EtapC.cpp` |
 | `cnmod_hook.dll` | Hooki behawioralne MinHook (**42 wywołania `install_one`** — w tym migracje zapisu S4a i S2-2). | `cnmod_hook/src/main.cpp` |
-| `EtapD.dll` | Nakładka **tylko edytorów map** (`Edytor podstawowy.exe` / `Remik's Editor.exe`): D-f budynki 55..126 + D-a identyfikatory dóbr 0..126, **349 wpisów** w `etapd/src/patches.h`, generator `.ai/scripts/gen_editor_df.py`. Ładowana przez `launcher_editor.exe` (uruchamiany z `edytor.bat`). **Nie ładować do gry.** | `etapd/src/EtapD.cpp` |
+| `EtapD.dll` | Nakładka **tylko edytorów map** (`Edytor podstawowy.exe` / `Remik's Editor.exe`): D-f (budynki 55..126) + D-a (dobra 0..126) + D-b (magazyny) + D-c (pojazdy 0..126) + D-d (`tradeagreement` 1..126), **379 wpisów** w `etapd/src/patches.h`, generator `.ai/scripts/gen_editor_df.py`. Ładowana przez `launcher_editor.exe` (uruchamiany z `edytor.bat`). **Nie ładować do gry.** | `etapd/src/EtapD.cpp` |
 
 Zasady podziału:
 
@@ -329,9 +329,15 @@ backup `EtapD_D-a_20261226-205104\`. Test żywego RAM (`edytor.bat podstawowy` P
 `goodgraphics` ładuje ikonę `slots[66]=92`. Handoff: `HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md`,
 `LIMIT-DOBR.md` §3c.2.
 
+**Etap D / D-b + D-c + D-d (26.12) — magazyny (zamknięte), pojazdy 0..126 i `tradeagreement` 1..126: WDROŻONE i zweryfikowane w żywym RAM obu edytorów.**
+- D-b już pokryte przez D-f (`0x456B1D` celowo `0x42`: `66×12=0x318`, max w danych 51).
+- D-c (28 wpisów, cave `0x4DE840..0x4DE8C7`): `vehicletype` `revmap` bajtowa 127 B (E5/E5b/E6c..f), flagi 67..126 w `+0xF7..+0x132` (E6a/b, E7/E7b), E9 etykiety ładunku z guardem 66.
+- D-d (2 wpisy): E8a/b `0x430CF0`/`0x430CFC` `0x37→0x7E`.
+`gen_editor_df.py` / `etapd/src/patches.h`: 349 → **379 wpisów** (`--verify` OK); `EtapD.dll` 86 016 B SHA `FE60A065…D96C`, `launcher_editor.exe` 44 544 B SHA `FA4EC175…C2FE`, backup `EtapD_D-cd_20261226-210406\`. Test żywego RAM obu edytorów (PID 21000/19304): `379/379 ok`, `vt 1..4,6` mają `slots=64`, `f66=1`, `f67..70=[1,1,1,1]`, `rev[66..70]=59..63`, `0x430CF0/CFC = 83fa7e/83f87e`, regresja D-a OK (`slots[66]=92`). Handoff: `HANDOFF-2026-12-26-D-b-D-c-D-d-MAGAZYNY-POJAZDY-HANDEL.md`, `LIMIT-DOBR.md` §3c.3.
+
 **Test w grze (26.12): ZALICZONY** — potwierdzenie użytkownika: „Działa. Są nowe
-budynki w edytorze i widać je w zmodyfikowanej mapie w grze”. **Do zrobienia:**
-otwarte D-b (limit `0x456B1D`), D-c, D-d, pełne D-e.
+budynki w edytorze i widać je w zmodyfikowanej mapie w grze”. **Do zrobienia w Etapie D:**
+wyłącznie pełne **D-e** (`tribetypes.ini`).
 Handoff: `HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md` (uruchamiacz/etapd w repo),
 `HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md` (D-f), `LIMIT-DOBR.md` §3c.1.
 

@@ -546,6 +546,20 @@ backup `G:\Games\CnMod-backups\EtapD_D-a_20261226-205104\`. Test żywego RAM obu
 `coal` (66), `tar` (67), `test68..70` (68..70), `goodgraphics` ładuje `slots[66]=92`.
 Szczegóły: [`HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md`](HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md).
 
+### 3c.3. D-b (zamknięcie) + D-c (pojazdy 0..126) + D-d (`tradeagreement` 1..126) — WDROŻONE 26.12.2026
+
+- **D-b:** już pokryte przez D-f (`0x456B1D` celowe `0x42`: `66×12=0x318`, max w `houses.ini` = 51).
+- **D-c (28 wpisów, cave `0x4DE840..0x4DE8C7`):** `vehicletype` `revmap` bajtowa 127 B (E5/E5b/E6c..f),
+  flagi 67..126 w martwej strefie `+0xF7..+0x132` (E6a/b, E7/E7b), E9 etykiety ładunku z guardem 66 w `local_39c`.
+- **D-d (2 wpisy):** `0x430CF0`/`0x430CFC` `0x37→0x7E` (`tradeagreement` 1..126).
+
+`etapd/src/patches.h`: 349 → **379 wpisów** (`gen_editor_df.py --verify` OK); `EtapD.dll` 86 016 B
+SHA `FE60A065924DC79AEAF2A64560B4730FDB48B9C381778AB149B7252425F0D96C`, backup
+`G:\Games\CnMod-backups\EtapD_D-cd_20261226-210406\`. Test żywego RAM obu edytorów (PID 21000/19304):
+`379/379 ok`, `vt 1..4,6` `slots=64`, `f66=1`, `f67..70=[1,1,1,1]`, `rev[66..70]=59..63`,
+`0x430CF0/CFC = 83fa7e/83f87e`, regresja D-a OK. W Etapie D zostało tylko pełne **D-e**.
+Szczegóły: [`HANDOFF-2026-12-26-D-b-D-c-D-d-MAGAZYNY-POJAZDY-HANDEL.md`](HANDOFF-2026-12-26-D-b-D-c-D-d-MAGAZYNY-POJAZDY-HANDEL.md).
+
 ---
 
 ## 4. Zweryfikowane miejsca limitu (disasm, 23.11.2026)

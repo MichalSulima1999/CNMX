@@ -23,8 +23,15 @@ Cel: Edytor podstawowy.exe / Remik's Editor.exe ma obslugiwac dobra i budynki
     * goodtypes.ini (FUN_0047AA94): alokacja+memset 0x35A0 -> 0x6730 (E3a) +
       guard id dobra 0x42 -> 0x7F (E3b),
     * rozwiazywacz nazwa->id (FUN_00455E54): petla 0x35A0 -> 0x6730 (E4).
+  - Etap D / D-c (pojazdy 0..126) + D-d (tradeagreement 1..126):
+    * E5/E5b: vehicletype revmap bajtowa 127 B (push 0x7F + rep stosb),
+    * E6: logicgood 1..126 (flagi 67..126 w martwej strefie +0xF7..+0x132,
+      zapis/odczyt revmap bajtowo przez cave 0x4DE840..0x4DE888),
+    * E7: zapis staticobjects.inc dla dobr pojazdu 0..126 (+ cave flagi),
+    * E9: etykiety ladunku pojazdu 0..126 (guard max 66 wpisow w local_39c),
+    * E8 (D-d): tradeagreement 1..126 (0x430CF0/0x430CFC: 0x37 -> 0x7E).
 
-Wynik: 349 wpisow w etapd/src/patches.h (343 D-f + 6 D-a, --verify OK).
+Wynik: wpisy w etapd/src/patches.h (D-f 343 + D-a 6 + D-c/D-d, --verify OK).
 
 Uzycie:
   python .ai\\scripts\\gen_editor_df.py            # lista + kontrola bajtow
@@ -51,6 +58,14 @@ CAVE_A = 0xDE800   # movsx eax, byte [ecx+edx+0x37C]  (0x457C9A)
 CAVE_B = 0xDE810   # movsx eax, byte [eax+ecx+0x37C]  (0x4867DF, 0x486823)
 CAVE_C = 0xDE820   # movsx eax, byte [ecx+0x38D]       (0x457CBF, revmap[17])
 CAVE_D = 0xDE828   # movsx eax, byte [ecx+0x38C]       (0x457CC7, revmap[16])
+
+# Cave D-c: vehicletype revmap bajtowa 127 + flagi 67..126 w +0xF7..+0x132 + E9 guard
+CAVE_DC_SETFLAG = 0xDE840  # z 0x45FCCC (5 B jmp)
+CAVE_DC_REVMAP  = 0xDE860  # z 0x474A91 (7 B jmp+2nop)
+CAVE_DC_REV17   = 0xDE870  # z 0x474AB3 (6 B call+nop)
+CAVE_DC_REV16   = 0xDE880  # z 0x474ABB (6 B call+nop)
+CAVE_DC_CHKFLAG = 0xDE890  # z 0x46AA35 (5 B jmp)
+CAVE_DC_E9GUARD = 0xDE8B0  # z 0x44D2E0 (7 B jmp+2nop)
 
 # Mechaniczne podstawienia operandow (imm/disp, 4 B) w calym .text.
 MECH = [
@@ -153,6 +168,17 @@ RAW_SITES = [
     (0x455E78, 2, 4, 'A0350000', '30670000', 'D-a E4: FUN_00455E54 name->good id loop 0x35A0 -> 0x6730 (127 records)'),
     (0x47AAC4, 1, 4, 'A0350000', '30670000', 'D-a E3a: goodtypes.ini table alloc+memset 0x35A0 -> 0x6730 (127 x 0xD0)'),
     (0x47AB55, 2, 1, '42', '7F', 'D-a E3b: goodtypes.ini good id guard < 0x7F (1..126)'),
+
+    # --- Etap D / D-c: pojazdy (vehicletype revmap bajtowa 127 + flagi 67..126 + E7 + E9) ---
+    (0x45FA93, 1, 1, '42', '7F', 'D-c E5: vehicletypes revmap init push 0x7F (127 B)'),
+    (0x45FA9E, 0, 2, 'F3AB', 'F3AA', 'D-c E5b: vehicletypes revmap rep stosd -> rep stosb'),
+    (0x45FCC3, 2, 1, '37', '7E', 'D-c E6a: vehicletypes logicgood guard <= 0x7E (1..126)'),
+    (0x45FCD4, 0, 4, '894C8678', '884C0678', 'D-c E6c: vehicletypes revmap store dword -> byte [esi+eax+0x78]'),
+    (0x46AA70, 2, 1, '37', '7E', 'D-c E7: staticobjects.inc vehicle goods loop <= 0x7E (0..126)'),
+
+    # --- Etap D / D-d: handel (tradeagreement 1..126) ---
+    (0x430CF0, 2, 1, '37', '7E', 'D-d E8a: tradeagreement good1 guard <= 0x7E (1..126)'),
+    (0x430CFC, 2, 1, '37', '7E', 'D-d E8b: tradeagreement good2 guard <= 0x7E (1..126)'),
 ]
 
 # Mostki do stubow revmap: (VA, dlugosc, old_hex, cel cave rva, opis)
@@ -162,6 +188,8 @@ BRIDGES = [
     (0x457CC7, 6, '8B81BC030000', CAVE_D, 'reader revmap slot16 -> stub D'),
     (0x4867DF, 7, '8B84887C030000', CAVE_B, 'reader revmap 0x4867DF -> stub B'),
     (0x486823, 7, '8B84887C030000', CAVE_B, 'reader revmap 0x486823 -> stub B'),
+    (0x474AB3, 6, '8B80BC000000', CAVE_DC_REV17, 'D-c E6e: vt revmap[17] -> stub'),
+    (0x474ABB, 6, '8B80B8000000', CAVE_DC_REV16, 'D-c E6f: vt revmap[16] -> stub'),
 ]
 
 # Stuby w cave: (rva, bajty, opis)
@@ -174,7 +202,88 @@ STUBS = [
      'stub C: movsx eax, byte [ecx+0x38D] (revmap[17])'),
     (CAVE_D, bytes.fromhex('0FBE818C030000'),
      'stub D: movsx eax, byte [ecx+0x38C] (revmap[16])'),
+    (CAVE_DC_REV17, bytes.fromhex('0FBE8089000000'),
+     'D-c stub vt rev17: movsx eax, byte [eax+0x89]'),
+    (CAVE_DC_REV16, bytes.fromhex('0FBE8088000000'),
+     'D-c stub vt rev16: movsx eax, byte [eax+0x88]'),
 ]
+
+
+def _jmp32(from_rva, to_rva):
+    return b'\xE9' + struct.pack('<i', to_rva - (from_rva + 5))
+
+
+def _emit_chunked(entries, rva, data, desc):
+    off = 0
+    part = 1
+    total = (len(data) + 7) // 8
+    while off < len(data):
+        chunk = data[off:off + 8]
+        entries.append((rva + off, 0, len(chunk), bytes(len(chunk)), chunk,
+                        '%s [%d/%d]' % (desc, part, total)))
+        off += len(chunk)
+        part += 1
+
+
+def build_dc_caves():
+    """Buduje (site_patches, caves) dla D-c (vehicletype flagi + revmap + E7 + E9)."""
+    # 1) CAVE_DC_SETFLAG: z 0x45FCCC (5 B) -> powrot 0x45FCD1
+    #    cmp eax,0x42; jg .hi; mov byte [eax+esi+0x2c],1; jmp back
+    #    .hi: mov byte [eax+esi+0xb4],1; jmp back
+    c_set = bytearray(b'\x83\xF8\x42\x7F\x0A\xC6\x44\x30\x2C\x01')
+    c_set += _jmp32(CAVE_DC_SETFLAG + len(c_set), 0x45FCD1 - BASE)
+    hi_off = len(c_set)
+    assert hi_off == 15
+    c_set[4] = hi_off - 5  # jg offset = 10
+    c_set += b'\xC6\x84\x30\xB4\x00\x00\x00\x01'
+    c_set += _jmp32(CAVE_DC_SETFLAG + len(c_set), 0x45FCD1 - BASE)
+
+    # 2) CAVE_DC_REVMAP: z 0x474A91 (7 B) -> powrot 0x474A98
+    #    movsx edx, byte [eax+ecx+0x78]; cmp edx,-1; jmp back
+    c_rev = bytearray(b'\x0F\xBE\x54\x08\x78\x83\xFA\xFF')
+    c_rev += _jmp32(CAVE_DC_REVMAP + len(c_rev), 0x474A98 - BASE)
+
+    # 3) CAVE_DC_CHKFLAG: z 0x46AA35 (5 B) -> powrot 0x46AA3A
+    #    cmp ebx,0x42; jg .hi; cmp byte [eax+ebx+0x2c],0; jmp back
+    #    .hi: cmp byte [eax+ebx+0xb4],0; jmp back
+    c_chk = bytearray(b'\x83\xFB\x42\x7F\x0A\x80\x7C\x18\x2C\x00')
+    c_chk += _jmp32(CAVE_DC_CHKFLAG + len(c_chk), 0x46AA3A - BASE)
+    hi_off = len(c_chk)
+    assert hi_off == 15
+    c_chk[4] = hi_off - 5  # jg offset = 10
+    c_chk += b'\x80\xBC\x18\xB4\x00\x00\x00\x00'
+    c_chk += _jmp32(CAVE_DC_CHKFLAG + len(c_chk), 0x46AA3A - BASE)
+
+    # 4) CAVE_DC_E9GUARD: z 0x44D2E0 (7 B: inc ebx; cmp ebx,0x42; mov [ebp-4],ebx)
+    #    cmp dword [ebp+8], 0x42; jae .full; inc ebx; mov [ebp-4],ebx; cmp ebx,0x7f; jmp 0x44D2E7
+    #    .full: jmp 0x44D2E9
+    c_e9 = bytearray(b'\x83\x7D\x08\x42\x73\x0C\x43\x89\x5D\xFC\x83\xFB\x7F')
+    c_e9 += _jmp32(CAVE_DC_E9GUARD + len(c_e9), 0x44D2E7 - BASE)
+    full_off = len(c_e9)
+    c_e9[5] = full_off - 6  # jae offset
+    c_e9 += _jmp32(CAVE_DC_E9GUARD + len(c_e9), 0x44D2E9 - BASE)
+
+    site_patches = [
+        (0x45FCCC - BASE, 0, 5, bytes.fromhex('C644302C01'),
+         _jmp32(0x45FCCC - BASE, CAVE_DC_SETFLAG),
+         'D-c E6b: vt logicgood set flag -> cave (0..126)'),
+        (0x474A91 - BASE, 0, 7, bytes.fromhex('8B54887883FAFF'),
+         _jmp32(0x474A91 - BASE, CAVE_DC_REVMAP) + b'\x90\x90',
+         'D-c E6d: FUN_00474A88 vt revmap movsx -> cave'),
+        (0x46AA35 - BASE, 0, 5, bytes.fromhex('807C182C00'),
+         _jmp32(0x46AA35 - BASE, CAVE_DC_CHKFLAG),
+         'D-c E7b: staticobjects.inc vt flag check -> cave (0..126)'),
+        (0x44D2E0 - BASE, 0, 7, bytes.fromhex('4383FB42895DFC'),
+         _jmp32(0x44D2E0 - BASE, CAVE_DC_E9GUARD) + b'\x90\x90',
+         'D-c E9: FUN_0044D148 cargo loop 0..126 (guard 66) -> cave'),
+    ]
+    caves = [
+        (CAVE_DC_SETFLAG, bytes(c_set), 'D-c cave: vt logicgood set flag'),
+        (CAVE_DC_REVMAP,  bytes(c_rev), 'D-c cave: vt revmap movsx'),
+        (CAVE_DC_CHKFLAG, bytes(c_chk), 'D-c cave: vt logicgood check flag'),
+        (CAVE_DC_E9GUARD, bytes(c_e9),  'D-c cave: E9 cargo loop 0..126 guard 66'),
+    ]
+    return site_patches, caves
 
 
 def load_image(path=EXE):
@@ -220,6 +329,12 @@ def build_entries(pe, img):
         assert len(stub) in (7, 8)
         entries.append((rva, 0, len(stub), bytes(len(stub)), stub, desc))
         entries.append((rva + len(stub), 0, 1, b'\x00', b'\xC3', desc + ' + ret'))
+
+    # D-c cave'y i mostki jmp
+    dc_sites, dc_caves = build_dc_caves()
+    entries.extend(dc_sites)
+    for rva, blob, desc in dc_caves:
+        _emit_chunked(entries, rva, blob, desc)
 
     # mechaniczne podstawienia operandow
     text, md, insns = decode_text(pe, img)
@@ -311,6 +426,11 @@ def check_raw(pe, img, entries):
         if not (tlo <= rva and rva + len(stub) + 1 <= thi):
             bad += 1
             print('  ROZBIEZNOSC: stub poza ogonem .text: rva 0x%X (%s)' % (rva, desc))
+    _, dc_caves = build_dc_caves()
+    for rva, blob, desc in dc_caves:
+        if not (tlo <= rva and rva + len(blob) <= thi):
+            bad += 1
+            print('  ROZBIEZNOSC: cave D-c poza ogonem .text: rva 0x%X (%s)' % (rva, desc))
     if nz:
         bad += 1
         print('  ROZBIEZNOSC: cave 0x%X..0x%X nie jest zerami (%d niezero)' % (tlo, thi, nz))
@@ -409,6 +529,30 @@ def verify(pe, img, entries):
     expect(0x474310, 'mov', 'esi, 0x35a0', 'landscapetypes 0x35A0 bez zmian (88 x 0x9C)')
     expect(0x4A130A, 'cmp', 'dword ptr [ebp - 0x18], 0x35a0', 'FUN_004A112B bez zmian (allowgood 66 B)')
 
+    print('--- D-c/D-d: pojazdy i handel (0..126) ---')
+    expect(0x45FA93, 'push', '0x7f', 'D-c E5: vt revmap init push 0x7f')
+    expect(0x45FA9E, 'rep stosb', '', 'D-c E5b: vt revmap rep stosb')
+    expect(0x45FCC3, 'cmp', 'eax, 0x7e', 'D-c E6a: vt logicgood guard <= 0x7e')
+    expect(0x45FCCC, 'jmp', hex(BASE + CAVE_DC_SETFLAG), 'D-c E6b: vt set flag -> cave')
+    expect(0x45FCD4, 'mov', 'byte ptr [esi + eax + 0x78], cl', 'D-c E6c: vt revmap store byte')
+    expect(0x474A91, 'jmp', hex(BASE + CAVE_DC_REVMAP), 'D-c E6d: vt revmap read -> cave')
+    expect_call(0x474AB3, CAVE_DC_REV17, 1, 'D-c E6e: vt revmap[17]')
+    expect_call(0x474ABB, CAVE_DC_REV16, 1, 'D-c E6f: vt revmap[16]')
+    expect(0x46AA35, 'jmp', hex(BASE + CAVE_DC_CHKFLAG), 'D-c E7b: staticobjects vt flag -> cave')
+    expect(0x46AA70, 'cmp', 'ebx, 0x7e', 'D-c E7: staticobjects vehicle goods <= 0x7e')
+    expect(0x44D2E0, 'jmp', hex(BASE + CAVE_DC_E9GUARD), 'D-c E9: cargo loop 0..126 guard 66 -> cave')
+    expect(0x430CF0, 'cmp', 'edx, 0x7e', 'D-d E8a: tradeagreement good1 <= 0x7e')
+    expect(0x430CFC, 'cmp', 'eax, 0x7e', 'D-d E8b: tradeagreement good2 <= 0x7e')
+    # kontrola disasm cave D-c
+    for rva, blob, desc in build_dc_caves()[1]:
+        c_ins = list(md.disasm(bytes(out[rva:rva + len(blob)]), BASE + rva))
+        consumed = sum(i.size for i in c_ins)
+        ok = (consumed == len(blob))
+        print('  0x%07X  cave %-40s %-4s (%d/%d B, %d ins)' % (
+            BASE + rva, desc, 'OK' if ok else 'BLAD', consumed, len(blob), len(c_ins)))
+        if not ok:
+            fails.append('%s @0x%X: disasm %d != %d B' % (desc, BASE + rva, consumed, len(blob)))
+
     print('--- wrappery dobr ---')
     expect(0x457664, 'cmp', 'ecx, 0x7f', 'wrapper guard 1')
     expect(0x4576F7, 'cmp', 'ecx, 0x7f', 'wrapper guard 2')
@@ -431,6 +575,8 @@ def verify(pe, img, entries):
             CAVE_B: 'byte ptr [eax + ecx + 0x37c]',
             CAVE_C: 'byte ptr [ecx + 0x38d]',
             CAVE_D: 'byte ptr [ecx + 0x38c]',
+            CAVE_DC_REV17: 'byte ptr [eax + 0x89]',
+            CAVE_DC_REV16: 'byte ptr [eax + 0x88]',
         }[rva]
         ok = (len(ins) == 2 and ins[0].mnemonic == 'movsx'
               and ins[0].op_str.startswith('eax, ' + want_op)
