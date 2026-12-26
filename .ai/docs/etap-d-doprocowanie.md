@@ -30,10 +30,16 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
   Remik otwiera mapę z nowymi budynkami i pokazuje je na liście (naprawa
   danych: `Data\text\pol\strings\gameobjects\houses.ini` + 3 `[GfxHouse]` w
   `EdytorByRemik\ejkfhsnkjehbhouses.ini`). Przywrócone `Data\Edit` (56 plików).
-- **Do zrobienia:** test mapy `df_test` w grze przez `modlauncher.exe`
-  (`edytor.bat` i `launcher_editor.exe` są tylko dla edytorów); pakiety D-a,
-  D-b (m.in. limit wpisów `logicstock` `0x456B1D`), D-c, D-d i pełne D-e
-  pozostają otwarte.
+- **Do zrobienia:** pakiety D-b (limit wpisów `logicstock` `0x456B1D`), D-c, D-d
+  i pełne D-e pozostają otwarte.
+- **Aktualizacja 26.12.2026 — D-a (identyfikatory dóbr 0..126) WDROŻONY:** 6 nowych wpisów
+  w `.ai/scripts/gen_editor_df.py` / `etapd/src/patches.h` (343 → **349**, `--verify` OK):
+  E1 `0x449D8B` (`0x108→0x1FC`), E1b `0x43CAB2` (`0x42→0x7F`, crash-fix NULL-deref),
+  E2 `0x449E4B` (`0x42→0x7F`), E3a `0x47AAC4` (`0x35A0→0x6730`), E3b `0x47AB55` (`0x42→0x7F`),
+  E4 `0x455E78` (`0x35A0→0x6730`). `EtapD.dll` 83 456 B SHA `54791AF8…75FA`, backup
+  `EtapD_D-a_20261226-205104\`. Test żywego RAM obu edytorów: `349/349 ok`, `goodtypes`
+  ładuje `coal` (66) i `tar`/`test68..70` (67..70), `goodgraphics` `slots[66]=92`.
+  Handoff: [`HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md`](HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md).
 - Szczegóły i dowody: [`HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`](HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md),
   [`HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md`](HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md).
 
@@ -64,10 +70,12 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
       Są nowe budynki w edytorze i widać je w zmodyfikowanej mapie w grze”).
 
 ### Oś „dobra" (priorytet 2–5, 13 miejsc — macierz w audycie)
-- [ ] **D-a. Identyfikatory dóbr** — `goodgraphics.ini` (`0x449E4B` `cmp ebx,0x42`,
-      tabela ikon `0x108` @ `0x449D8B`), `goodtypes.ini` (`0x47AB55` `cmp eax,0x42`),
-      rozwiązywacz nazwa→id (`0x455E78` `cmp esi,0x35A0` → `0x3670` dla dobra 66;
-      w grze odpowiednik już załatany patchem `0x0005FAF7`).
+- [x] **D-a. Identyfikatory dóbr (26.12.2026, `349/349 ok` w obu edytorach)** — `goodgraphics.ini`
+      (`0x449E4B` `cmp ebx,0x42→0x7F`, tabela ikon `0x108→0x1FC` @ `0x449D8B`, plus crash-fix
+      odczytu ikon `0x43CAB2` `0x42→0x7F`), `goodtypes.ini` (`0x47AAC4` `0x35A0→0x6730`,
+      `0x47AB55` `cmp eax,0x42→0x7F`), rozwiązywacz nazwa→id (`0x455E78` `cmp esi,0x35A0→0x6730`).
+      Zweryfikowane w żywym RAM obu edytorów (`coal` 66, `tar`/`test68..70` 67..70, `slots[66]=92`).
+      Szczegóły: [`HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md`](HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md).
 - [ ] **D-b. Magazyny budynków** — `logicstock` (`0x456B1D` limit 66 wpisów, `0x456B4D`
       dobro ≤ 66), `logicproduction` (`0x456BF2` dobro ≤ 65), `revmap` 66 dwordów
       (`0x456804`) → mapa bajtowa 127 jak w grze (S1).

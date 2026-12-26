@@ -15,8 +15,16 @@ Cel: Edytor podstawowy.exe / Remik's Editor.exe ma obslugiwac dobra i budynki
     imm32 @0x47B060 0x9A0 -> 0x15D4 (bez tego OOB 0x47B2BB przy typie 71/zawodzie 56),
   - guardy 0x37/0x38 -> 0x7E/0x7F, guardy dobr 0x42 -> 0x7F (wrapper + parser
     tribetypes), limity 0x42 -> 0x7F / 0x7E w parserze houses.
+  - Etap D / D-a (identyfikatory dobr 0..126):
+    * goodgraphics.ini (FUN_00449D5B): tablica ikon 0x108 -> 0x1FC (E1) +
+      guard logicgood 0x42 -> 0x7F (E2),
+    * odczyt ikon w FUN_0043C663 case 0xA (0x43CAB2): guard 0x42 -> 0x7F
+      (bez tego NULL-deref dla dobr 66..126),
+    * goodtypes.ini (FUN_0047AA94): alokacja+memset 0x35A0 -> 0x6730 (E3a) +
+      guard id dobra 0x42 -> 0x7F (E3b),
+    * rozwiazywacz nazwa->id (FUN_00455E54): petla 0x35A0 -> 0x6730 (E4).
 
-Wynik: 343 wpisy w etapd/src/patches.h (--verify OK).
+Wynik: 349 wpisow w etapd/src/patches.h (343 D-f + 6 D-a, --verify OK).
 
 Uzycie:
   python .ai\\scripts\\gen_editor_df.py            # lista + kontrola bajtow
@@ -137,6 +145,14 @@ RAW_SITES = [
     (0x457CD0, 4, 1, '42', '7F', 'editor: good wrapper guard 5 (0x457CD0)'),
     (0x457CF7, 4, 1, '42', '7F', 'editor: good wrapper guard 6 (0x457CF7)'),
     (0x457D1E, 4, 1, '42', '7F', 'editor: good wrapper guard 7 (0x457D1E)'),
+
+    # --- Etap D / D-a: identyfikatory dobr (0..126) ---
+    (0x43CAB2, 2, 1, '42', '7F', 'D-a E1b: FUN_0043C663 case 0xA icon lookup guard < 0x7F (NULL-deref fix)'),
+    (0x449D8B, 1, 4, '08010000', 'FC010000', 'D-a E1: goodgraphics.ini icon table 0x108 -> 0x1FC (127 dwords)'),
+    (0x449E4B, 2, 1, '42', '7F', 'D-a E2: goodgraphics.ini logicgood guard < 0x7F (0..126)'),
+    (0x455E78, 2, 4, 'A0350000', '30670000', 'D-a E4: FUN_00455E54 name->good id loop 0x35A0 -> 0x6730 (127 records)'),
+    (0x47AAC4, 1, 4, 'A0350000', '30670000', 'D-a E3a: goodtypes.ini table alloc+memset 0x35A0 -> 0x6730 (127 x 0xD0)'),
+    (0x47AB55, 2, 1, '42', '7F', 'D-a E3b: goodtypes.ini good id guard < 0x7F (1..126)'),
 ]
 
 # Mostki do stubow revmap: (VA, dlugosc, old_hex, cel cave rva, opis)
@@ -382,6 +398,16 @@ def verify(pe, img, entries):
     expect(0x46065D, 'cmp', 'eax, 0x7f', 'jobEnablesHouse house guard')
     expect(0x4608AF, 'cmp', 'eax, 0x7f', 'needforhouse house guard')
     expect(0x4608C1, 'lea', 'edi, [esi + eax*4 + 0x1ae87]', 'needforhouse nowa baza')
+
+    print('--- D-a: identyfikatory dobr (0..126) ---')
+    expect(0x43CAB2, 'cmp', 'eax, 0x7f', 'D-a E1b: FUN_0043C663 icon lookup guard')
+    expect(0x449D8B, 'mov', 'esi, 0x1fc', 'D-a E1: goodgraphics icon table 127 dwords')
+    expect(0x449E4B, 'cmp', 'ebx, 0x7f', 'D-a E2: goodgraphics logicgood guard')
+    expect(0x455E78, 'cmp', 'esi, 0x6730', 'D-a E4: name->good id loop 127 records')
+    expect(0x47AAC4, 'mov', 'esi, 0x6730', 'D-a E3a: goodtypes alloc+memset 127 x 0xD0')
+    expect(0x47AB55, 'cmp', 'eax, 0x7f', 'D-a E3b: goodtypes good id guard')
+    expect(0x474310, 'mov', 'esi, 0x35a0', 'landscapetypes 0x35A0 bez zmian (88 x 0x9C)')
+    expect(0x4A130A, 'cmp', 'dword ptr [ebp - 0x18], 0x35a0', 'FUN_004A112B bez zmian (allowgood 66 B)')
 
     print('--- wrappery dobr ---')
     expect(0x457664, 'cmp', 'ecx, 0x7f', 'wrapper guard 1')

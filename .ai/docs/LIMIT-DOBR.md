@@ -527,6 +527,25 @@ Szczegóły: [`HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`](HANDOFF-2026-12-26-D-f
 i [`HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md`](HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md)
 (uruchamiacz `edytor.bat` + bezpieczny `launcher_editor.exe`, źródła `etapd/` w repo).
 
+### 3c.2. D-a — identyfikatory dóbr 0..126 w edytorach (WDROŻONE 26.12.2026)
+
+6 nowych wpisów dodanych do `.ai/scripts/gen_editor_df.py` / `etapd/src/patches.h`
+(343 → **349**, `--verify` OK; sekcje `.text` obu edytorów są bajt w bajt identyczne):
+
+- **E1** `0x449D8B` (`0x108→0x1FC`, 4 B): `FUN_00449D5B` (`goodgraphics.ini`) — tablica ikon `DAT_00513EE8` 66 → 127 dwordów;
+- **E1b** `0x43CAB2` (`0x42→0x7F`, 1 B): `FUN_0043C663` case `0xA` — guard odczytu ikon (bez tego NULL-deref dla dóbr 66..126);
+- **E2** `0x449E4B` (`0x42→0x7F`, 1 B): `FUN_00449D5B` — guard `logicgood` 0..126;
+- **E3a** `0x47AAC4` (`0x35A0→0x6730`, 4 B): `FUN_0047AA94` (`goodtypes.ini`) — alokacja + `memset` `DAT_005581A0` 127 × `0xD0`;
+- **E3b** `0x47AB55` (`0x42→0x7F`, 1 B): `FUN_0047AA94` — guard id dobra 1..126;
+- **E4** `0x455E78` (`0x35A0→0x6730`, 4 B): `FUN_00455E54` — rozwiązywacz nazwa→id dobra (127 rekordów).
+
+Świadomie pominięte: `0x474310` (`landscapetypes` 88×`0x9C`), `0x4A130A` (kolizja `this+0x71C` / `allowgood` 66 B), `0x48AB1C` (bufor 66 + pojazd `0x54C`), `0x48AD2F`, `0x4A54F6`, `0x47B98E` (wymaga cave `tag>=2`), `0x47B016`.
+`EtapD.dll` 83 456 B SHA `54791AF856611F09EA3825CCE8BBADA4E45AFCA13290F34420C0CCD26F9075FA`,
+backup `G:\Games\CnMod-backups\EtapD_D-a_20261226-205104\`. Test żywego RAM obu edytorów
+(`edytor.bat podstawowy` PID 15812 i `remik` PID 8948): `349/349 ok`, `goodtypes` parsuje
+`coal` (66), `tar` (67), `test68..70` (68..70), `goodgraphics` ładuje `slots[66]=92`.
+Szczegóły: [`HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md`](HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md).
+
 ---
 
 ## 4. Zweryfikowane miejsca limitu (disasm, 23.11.2026)

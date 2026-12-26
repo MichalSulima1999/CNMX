@@ -26,7 +26,7 @@ pierwszą zmianą. Dokumentacja projektu jest po polsku i po polsku prowadzimy c
 |---|---|---|
 | `EtapC.dll` | Patche danych i kodu w pamięci (tabele, limity, dispatcher). **1235 wpisów** w `etapa_gen/patches_ext.h`. | `etapc/src/EtapC.cpp` |
 | `cnmod_hook.dll` | Hooki behawioralne MinHook (**42 wywołania `install_one`** — w tym migracje zapisu S4a i S2-2). | `cnmod_hook/src/main.cpp` |
-| `EtapD.dll` | Nakładka **tylko edytorów map** (`Edytor podstawowy.exe` / `Remik's Editor.exe`): D-f budynki 55..126, **343 wpisy** w `etapd/src/patches.h`, generator `.ai/scripts/gen_editor_df.py`. Ładowana przez `launcher_editor.exe` (uruchamiany z `edytor.bat`). **Nie ładować do gry.** | `etapd/src/EtapD.cpp` |
+| `EtapD.dll` | Nakładka **tylko edytorów map** (`Edytor podstawowy.exe` / `Remik's Editor.exe`): D-f budynki 55..126 + D-a identyfikatory dóbr 0..126, **349 wpisów** w `etapd/src/patches.h`, generator `.ai/scripts/gen_editor_df.py`. Ładowana przez `launcher_editor.exe` (uruchamiany z `edytor.bat`). **Nie ładować do gry.** | `etapd/src/EtapD.cpp` |
 
 Zasady podziału:
 
@@ -315,9 +315,23 @@ Edytorze podstawowym; Remik otwiera mapę bez crashu). **Dane poza gitem:** przy
 `EdytorByRemik\ejkfhsnkjehbhouses.ini` (backup `.bak_df_20261226_192858`). **Uruchamianie:**
 `edytor.bat` (menu 1/2 lub `podstawowy`/`remik`) albo `launcher_editor.exe` (bez argumentu
 domyślnie `Edytor podstawowy.exe`, nie gra); `etapd/build.bat` buduje i kopiuje binaria do roota.
+**Etap D / D-a (26.12) — identyfikatory dóbr 0..126 w edytorach map: WDROŻONE i zweryfikowane w żywym RAM obu edytorów.**
+6 nowych wpisów w `.ai/scripts/gen_editor_df.py` / `etapd/src/patches.h` (343 → **349**, `--verify` OK):
+E1 `0x449D8B` (`0x108→0x1FC`, 127 ikon), **E1b `0x43CAB2` (`0x42→0x7F`, crash-fix NULL-deref w `FUN_0043C663` case `0xA`)**,
+E2 `0x449E4B` (`0x42→0x7F`, guard `logicgood`), E3a `0x47AAC4` (`0x35A0→0x6730`, 127×`0xD0` `goodtypes`),
+E3b `0x47AB55` (`0x42→0x7F`), E4 `0x455E78` (`0x35A0→0x6730`, nazwa→id).
+Sekcje `.text` obu edytorów bajt w bajt identyczne; celowo pominięte: `0x474310` (`landscapetypes` 88×`0x9C`),
+`0x4A130A` (kolizja `this+0x71C` / `allowgood` 66 B), `0x48AB1C` (bufor 66 + pojazd `0x54C`), `0x48AD2F`,
+`0x4A54F6`, `0x47B98E` (wymaga cave `tag>=2`), `0x47B016`.
+`EtapD.dll` 83 456 B SHA `54791AF8…75FA`, `launcher_editor.exe` 44 544 B SHA `E0FA0175…16C2`;
+backup `EtapD_D-a_20261226-205104\`. Test żywego RAM (`edytor.bat podstawowy` PID 15812 i `remik` PID 8948):
+`logs/etapd.log` `349/349 ok`, `goodtypes` parsuje `coal` (66), `tar` (67), `test68..70` (68..70),
+`goodgraphics` ładuje ikonę `slots[66]=92`. Handoff: `HANDOFF-2026-12-26-D-a-IDENTYFIKATORY-DOBR.md`,
+`LIMIT-DOBR.md` §3c.2.
+
 **Test w grze (26.12): ZALICZONY** — potwierdzenie użytkownika: „Działa. Są nowe
 budynki w edytorze i widać je w zmodyfikowanej mapie w grze”. **Do zrobienia:**
-otwarte D-a/D-b/D-c/D-d/pełne D-e.
+otwarte D-b (limit `0x456B1D`), D-c, D-d, pełne D-e.
 Handoff: `HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md` (uruchamiacz/etapd w repo),
 `HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md` (D-f), `LIMIT-DOBR.md` §3c.1.
 
