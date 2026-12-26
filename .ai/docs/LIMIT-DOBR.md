@@ -490,6 +490,38 @@ Etap D (dokończenie edytora) to **kolejny pakiet**, nie warunek testów.
 handlu wymaga, by dobro było `logicgood` w `vehicletypes.ini` (S2a) i miało slot
 ładunku (S2/S2a).
 
+### 3c.1. D-f — budynki 55..126 w edytorach (WDROŻONE 26.12.2026)
+
+Nakładka edytora `EtapD.dll` + `launcher_editor.exe` (tylko edytory; gra nadal
+przez `modlauncher.exe`) obsługuje budynki/dobra 0..126. Generator
+`.ai/scripts/gen_editor_df.py` (`--verify` OK) buduje **343 wpisy**
+`etapd/src/patches.h`:
+
+- aktor: stride `0x4A80→0x7430`, pula `0x5D200/0x5D204→0x913C0/0x913C4`,
+  osie/formy domu (`0x2820→0x4A80`, `0x3126→0x5F56`, `0x2808→0x4A68`,
+  `0x310E→0x5F3E`);
+- plemię: rekord `0x1AE08→0x282F0`, koniec puli `0x468D50→0x697B60`,
+  `allowhouse 0x515C→0x1AE08`, `needforhouse 0x5B24→0x1AE87`, per-house
+  `0x14B38/0x14B3C/0x14B40/0x14C08→0x1B87F/0x1B883/0x1B887/0x1B94F`;
+- `house_type`: pula `0x151BC→0x30BDC`, `revmap`/`prodmap` jako mapy bajtowe
+  127 z odczytami przez stuby `movsx` w cave `0x4DE800/0x4DE810/0x4DE820/0x4DE828`;
+- parser `houses.ini`: ramka/tablica `0x108→0x1FC`, `rep stosd→stosb`,
+  zapisy bajtowe map, guardy `0x37/0x42` → `0x7F/0x7E` (poza `0x456B1D`);
+- `humanjobexperiencetypes.ini`: per-job 56→127 rekordów (`0x47B060`
+  `0x9A0→0x15D4`; naprawia OOB `0x47B2BB`);
+- finalne wpisy Etap D: `0x41DF9C→0x7E`, `0x41EDF4→0x7E`, `0x40A648→0x7F`.
+
+`EtapD.dll` 82 944 B SHA `C331242B34A914A58173D98B8807E92C829B2F439BADB1B3323EE59F1368DFC4`;
+`launcher_editor.exe` SHA `6972B4C2C58B54644D46410161C62C7B0DBFF46CAF9B460E5A756681BBBBE3E2`;
+backup `G:\Games\CnMod-backups\EtapD_D-f_20261224-094709\`. `logs/etapd.log`:
+`patches applied: 343/343 ok`. Test: oba edytory widzą „Chata smolarza” i
+„Studnia EtapC” (lista 38 pozycji), zapis `sethouse` po nazwie i ponowne
+otwarcie OK. Dane poza gitem: przywrócone `Data\Edit` (brak `pal.pcx` = CRT
+abort, nie błąd patchy), nowy `Data\text\pol\strings\gameobjects\houses.ini`
+(kopia CN — naprawia crash Remika `0x425F84` przy braku nazw domów 55..57),
+dopisane 3 `[GfxHouse]` w `EdytorByRemik\ejkfhsnkjehbhouses.ini`.
+Szczegóły: [`HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`](HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md).
+
 ---
 
 ## 4. Zweryfikowane miejsca limitu (disasm, 23.11.2026)

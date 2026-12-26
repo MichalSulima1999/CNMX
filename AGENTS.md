@@ -20,17 +20,21 @@ pierwszą zmianą. Dokumentacja projektu jest po polsku i po polsku prowadzimy c
    obowiązująca nazwa i czego **nie** wolno zmieniać.
 4. [`.ai/docs/STANDARD-pliki-ini.md`](.ai/docs/STANDARD-pliki-ini.md) — jeśli dotykasz danych.
 
-## 3. Architektura: dwie warstwy, zero duplikacji
+## 3. Architektura: dwie warstwy gry + nakładka edytora, zero duplikacji
 
 | Komponent | Rola | Źródło |
 |---|---|---|
 | `EtapC.dll` | Patche danych i kodu w pamięci (tabele, limity, dispatcher). **1235 wpisów** w `etapa_gen/patches_ext.h`. | `etapc/src/EtapC.cpp` |
 | `cnmod_hook.dll` | Hooki behawioralne MinHook (**42 wywołania `install_one`** — w tym migracje zapisu S4a i S2-2). | `cnmod_hook/src/main.cpp` |
+| `EtapD.dll` | Nakładka **tylko edytorów map** (`Edytor podstawowy.exe` / `Remik's Editor.exe`): D-f budynki 55..126, **343 wpisy** w `etapd/src/patches.h`, generator `.ai/scripts/gen_editor_df.py`. Ładowana przez `launcher_editor.exe`. **Nie ładować do gry.** | `etapd/src/EtapD.cpp` |
 
 Zasady podziału:
 
 - **Dane / tabela / limit** → patch w EtapC. **Zachowanie / logika** → hook w `cnmod_hook`.
   Nigdy nie implementuj tej samej zmiany w obu.
+- **Edytor** → wyłącznie `EtapD` (`launcher_editor.exe` z argumentem nazwy edytora).
+  `launcher_editor.exe` bez argumentu domyślnie uruchamia `CN.PLMOD.exe` z EtapD i kończy
+  się `0xC0000005` — grę uruchamiać przez `modlauncher.exe`.
 - **Nowe dobra modowane** konfiguruje się danymi: `CN.PLMOD\types\cnmx_goods.ini`
   (rejestr w `cnmod_hook`, dawniej zaszyte `GOOD_COAL`). Nie dopisuj kolejnych stałych
   typu „good 66" w kodzie — dodaj wpis w INI. Limit: `good <= 66` (patrz handoff 2026-11-01).
@@ -284,6 +288,28 @@ Weryfikacja: `gen_phase2_s2_3.py --verify` OK, `audit_good_bounds` 1235 exit 0,
 `EtapC.dll` 126 464 B SHA `C593051E…6CD05`; `cnmod_hook.dll` nietknięty
 (`3B80C0EE…AEE8`); backup `S2-3_20261221-225037`. Handoff:
 `HANDOFF-2026-12-21-S2-3-HANDEL-67-126.md`, `LIMIT-DOBR.md` §3b.5.
+
+**Etap D / D-f (26.12) — budynki 55..126 w edytorach map: WDROŻONE i zdane w edytorach.**
+Generator `.ai/scripts/gen_editor_df.py` (`--verify` OK) → `etapd/src/patches.h` **343 wpisy**;
+`EtapD.dll` 82 944 B SHA `C331242B…8DFC4`, `launcher_editor.exe` 44 544 B SHA
+`6972B4C2…BBE3E2`; `logs/etapd.log`: `343/343 ok`; backup `EtapD_D-f_20261224-094709`.
+Zakres: aktor stride `0x4A80→0x7430` + pula `0x5D200/0x5D204→0x913C0/0x913C4` + osie/formy
+domu; plemię `0x1AE08→0x282F0`, koniec puli `0x468D50→0x697B60`, `allowhouse`/`needforhouse`
+i per-house; `house_type` pula `0x151BC→0x30BDC`, `revmap`/`prodmap` jako mapy bajtowe 127
++ stuby `movsx` `0x4DE800/10/20/28`; parser `houses.ini` ramka `0x108→0x1FC`, zapisy bajtowe,
+guardy `0x37/0x42 → 0x7F/0x7E` (poza `0x456B1D`); `humanjobexperiencetypes.ini` 56→127
+rekordów (`0x47B060` `0x9A0→0x15D4`, naprawa OOB `0x47B2BB`); finalne wpisy `0x41DF9C/0x41EDF4→0x7E`,
+`0x40A648→0x7F`. Testy: oba edytory (lista „Wstawianie budynków” 38 poz. z `Chata smolarza`
+i `Studnia EtapC`; zapis `sethouse` po nazwie w `df_test.c2m/.c2e` i ponowne otwarcie w
+Edytorze podstawowym; Remik otwiera mapę bez crashu). **Dane poza gitem:** przywrócone
+`Data\Edit` (56 plików z `G:\Games\CnMod 1.2 — kopia\Data\Edit`; brak `pal.pcx` = CRT
+„abnormal termination”, nie błąd patchy); nowy `Data\text\pol\strings\gameobjects\houses.ini`
+(kopia CN, 2949 B — naprawia crash Remika `0x425F84`/ESI=0); 3 `[GfxHouse]` dopisane w
+`EdytorByRemik\ejkfhsnkjehbhouses.ini` (backup `.bak_df_20261226_192858`). **Uwaga:**
+`launcher_editor.exe` jest tylko dla edytorów — bez argumentu domyślnie uruchamia
+`CN.PLMOD.exe` z EtapD i kończy się `0xC0000005`; grę uruchamiać przez `modlauncher.exe`.
+**Do zrobienia:** test mapy `df_test` w grze + otwarte D-a/D-b/D-c/D-d/pełne D-e.
+Handoff: `HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`, `LIMIT-DOBR.md` §3c.1.
 
 **Otwarte:** duplikaty `type` 27/49/59/60 w `goodtypes.ini`, precedencja `.ini` vs `.cif`
 w nazwach, nazwa assetu `wonder semiramis schr…` (uszkodzona we wszystkich backupach),

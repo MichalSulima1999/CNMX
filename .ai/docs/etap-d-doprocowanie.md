@@ -7,6 +7,29 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
 5879 funkcji edytora) — pełna macierz limitów osi „dobra" i „budynki" w edytorze:
 [`AUDYT-2026-12-17-EDYTOR-OS-DOBRA.md`](AUDYT-2026-12-17-EDYTOR-OS-DOBRA.md).
 
+## Aktualizacja 26.12.2026 — D-f (budynki 55..126) WDROŻONY
+
+- **Kod:** `.ai/scripts/gen_editor_df.py` → `etapd/src/patches.h` **343 wpisy**
+  (`--verify` OK): aktor/pula/osie, rekord plemienia, `house_type` (pula
+  `0x151BC→0x30BDC`, mapy bajtowe `revmap`/`prodmap`, cave `0x4DE800..`),
+  parser `houses.ini` (ramka `0x108→0x1FC`, zapisy bajtowe), guardy `0x37/0x42`
+  na osi budynków/dóbr, `humanjobexperiencetypes.ini` 56→127 rekordów
+  (`0x47B060`: `0x9A0→0x15D4`, naprawa OOB `0x47B2BB`).
+- **Build:** `EtapD.dll` 82 944 B SHA `C331242B…8DFC4`, `launcher_editor.exe`
+  44 544 B SHA `6972B4C2…BBE3E2`; `logs/etapd.log`: `343/343 ok`.
+  Backup: `G:\Games\CnMod-backups\EtapD_D-f_20261224-094709\`.
+- **Test edytorów zdany:** „Wstawianie budynków” — 38 pozycji, w tym
+  `Chata smolarza` [2] i `Studnia EtapC` [27]; wstawienie, zapis `sethouse`
+  po nazwie (`df_test.c2m/.c2e`) i ponowne otwarcie w Edytorze podstawowym;
+  Remik otwiera mapę z nowymi budynkami i pokazuje je na liście (naprawa
+  danych: `Data\text\pol\strings\gameobjects\houses.ini` + 3 `[GfxHouse]` w
+  `EdytorByRemik\ejkfhsnkjehbhouses.ini`). Przywrócone `Data\Edit` (56 plików).
+- **Do zrobienia:** test mapy `df_test` w grze przez `modlauncher.exe`
+  (NIE `launcher_editor.exe` — domyślnie wstrzykuje EtapD do `CN.PLMOD.exe`
+  i crashuje); pakiety D-a, D-b (m.in. limit wpisów `logicstock` `0x456B1D`),
+  D-c, D-d i pełne D-e pozostają otwarte.
+- Szczegóły i dowody: [`HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`](HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md).
+
 ## Co już zrobiliśmy
 - [x] Rekonesans adresów: 0x41DF9C, 0x41EDF4, 0x40A648
 - [x] `etapd/` – projekt bazujący na EtapC (MinHook + log)
@@ -18,18 +41,18 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
 
 ## Co wymaga dopracowania
 
-### Oś „budynki" (priorytet 1 — bez niej nie ma gdzie testować dóbr)
-- [ ] **Parser `cn.plmod\types\houses.ini`** — `logictype` (id budynku) ograniczony do `< 55`
-      (`0x4567ED: cmp eax,0x37` / `jae`). Dziś **odpadają** budynki 55, 56, 57
-      (`test55`, `studnia etapc`, `work charcoal burner`).
-      Do zmiany: `0x4567ED` (id), `0x456729` (liczba budynków 55), `0x456C96` + `0x456CE4`
-      (pętle), `0x45670F` (pula `0x151BC`), `0x456EC3` (pętla slotów 66),
-      `0x456CF2` (ramka `sub esp,0x108` → `0x1FC`).
-- [ ] **Inwentarzacja `tribehouseLinkData`** – potwierdzić ile tablic per-plemię ma rozmiar 55,
-      gdzie są inicjalizowane, gdzie jest alokacja `tribehouseLinkData` (3 patche zrobione
-      podnoszą tylko granice pętli, nie rozmiar tablic).
-- [ ] **Test funkcjonalny** – wczytanie `[GfxHouse] 56`, widoczność w drzewku "Budynki",
-      ustawienie, zapis `sethouse`, wczytanie w CN.PLMOD.
+### Oś „budynki" (priorytet 1 — **D-f wdrożony 26.12.2026**, [`HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`](HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md))
+- [x] **Parser `cn.plmod\types\houses.ini`** — `logictype` (id budynku) podniesiony do 0..126
+      (`0x4567ED` guard `0x7F`, pula `0x151BC→0x30BDC`, pętle 127, ramka `0x108→0x1FC`,
+      `rep stosb`, zapisy bajtowe `revmap`/`prodmap`).
+- [x] **Inwentarzacja `tribehouseLinkData`** — rekord plemienia `0x1AE08→0x282F0`, koniec puli
+      `0x468D50→0x697B60`, per-house `0x14B38/0x14B3C/0x14B40/0x14C08→0x1B87F/…/0x1B94F`,
+      aktor stride `0x4A80→0x7430` + pula `0x5D200/0x5D204→0x913C0/0x913C4`, osie/formy domu.
+- [x] **Test w edytorach** — wczytanie nowych budynków (`Chata smolarza`, `Studnia EtapC`)
+      na liście „Wstawianie budynków”, wstawienie, zapis `sethouse` i ponowne otwarcie mapy
+      w Edytorze podstawowym; Remik otwiera mapę z nowymi budynkami (po dodaniu
+      `Data\text\pol\strings\gameobjects\houses.ini` i 3 `[GfxHouse]`).
+- [ ] **Test w grze** — wczytanie `df_test.c2m` przez `modlauncher.exe` (nie `launcher_editor.exe`).
 
 ### Oś „dobra" (priorytet 2–5, 13 miejsc — macierz w audycie)
 - [ ] **D-a. Identyfikatory dóbr** — `goodgraphics.ini` (`0x449E4B` `cmp ebx,0x42`,
