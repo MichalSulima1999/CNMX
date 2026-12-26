@@ -15,6 +15,7 @@
 !/AGENTS.md
 !/mod-context.md
 !/build_all.bat
+!/edytor.bat
 !/opencode.json
 
 # --- kod: EtapC (patchowanie danych/tabel) -----------------------------------
@@ -35,6 +36,12 @@
 !/cnmod_hook/src/
 !/cnmod_hook/include/
 !/cnmod_hook/test/
+
+# --- kod: EtapD (nakladka edytorow map) --------------------------------------
+!/etapd/
+/etapd/*
+!/etapd/build.bat
+!/etapd/src/
 
 # --- tabele patchy (naglowki wciagane przez etapc/src/EtapC.cpp) -------------
 !/etapa_gen/

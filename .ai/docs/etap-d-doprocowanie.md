@@ -15,9 +15,15 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
   parser `houses.ini` (ramka `0x108→0x1FC`, zapisy bajtowe), guardy `0x37/0x42`
   na osi budynków/dóbr, `humanjobexperiencetypes.ini` 56→127 rekordów
   (`0x47B060`: `0x9A0→0x15D4`, naprawa OOB `0x47B2BB`).
-- **Build:** `EtapD.dll` 82 944 B SHA `C331242B…8DFC4`, `launcher_editor.exe`
-  44 544 B SHA `6972B4C2…BBE3E2`; `logs/etapd.log`: `343/343 ok`.
-  Backup: `G:\Games\CnMod-backups\EtapD_D-f_20261224-094709\`.
+- **Build:** `EtapD.dll` 82 944 B SHA `7D4729FC…A42CD2`, `launcher_editor.exe`
+  44 544 B SHA `0F6BE94F…ABACCB0`; `logs/etapd.log`: `343/343 ok`.
+  Backup: `G:\Games\CnMod-backups\EtapD_D-f_20261224-094709\` (poprzednie) i
+  `EtapD_launcher_20261226-200240\` (sprzed przebudowy 26.12).
+- **Uruchamianie edytorów (26.12):** `edytor.bat` (menu 1 = Edytor podstawowy,
+  2 = Remik's Editor; argumenty `podstawowy`/`remik`) albo `launcher_editor.exe`
+  (bez argumentu domyślnie `Edytor podstawowy.exe` — nie gra). Źródła `etapd/`
+  i `edytor.bat` są w repo; `etapd\build.bat` kopiuje binaria do roota.
+  Gra nadal przez `modlauncher.exe` (`EtapD` tylko dla edytorów).
 - **Test edytorów zdany:** „Wstawianie budynków” — 38 pozycji, w tym
   `Chata smolarza` [2] i `Studnia EtapC` [27]; wstawienie, zapis `sethouse`
   po nazwie (`df_test.c2m/.c2e`) i ponowne otwarcie w Edytorze podstawowym;
@@ -25,14 +31,16 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
   danych: `Data\text\pol\strings\gameobjects\houses.ini` + 3 `[GfxHouse]` w
   `EdytorByRemik\ejkfhsnkjehbhouses.ini`). Przywrócone `Data\Edit` (56 plików).
 - **Do zrobienia:** test mapy `df_test` w grze przez `modlauncher.exe`
-  (NIE `launcher_editor.exe` — domyślnie wstrzykuje EtapD do `CN.PLMOD.exe`
-  i crashuje); pakiety D-a, D-b (m.in. limit wpisów `logicstock` `0x456B1D`),
-  D-c, D-d i pełne D-e pozostają otwarte.
-- Szczegóły i dowody: [`HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`](HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md).
+  (`edytor.bat` i `launcher_editor.exe` są tylko dla edytorów); pakiety D-a,
+  D-b (m.in. limit wpisów `logicstock` `0x456B1D`), D-c, D-d i pełne D-e
+  pozostają otwarte.
+- Szczegóły i dowody: [`HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`](HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md),
+  [`HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md`](HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md).
 
 ## Co już zrobiliśmy
 - [x] Rekonesans adresów: 0x41DF9C, 0x41EDF4, 0x40A648
-- [x] `etapd/` – projekt bazujący na EtapC (MinHook + log)
+- [x] `etapd/` – projekt bazujący na EtapC (MinHook + log); źródła i `build.bat` w repo
+- [x] `edytor.bat` + `launcher_editor.exe` (domyślnie Edytor podstawowy; menu/argumenty)
 - [x] Patches w RAM: 
   - `0x41DF9C: cmp esi, 0x37 → 0x40`
   - `0x41EDF4: cmp esi, 0x37 → 0x40`

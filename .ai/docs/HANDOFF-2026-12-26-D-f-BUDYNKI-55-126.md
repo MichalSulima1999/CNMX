@@ -14,11 +14,12 @@ i ponownie wczytać mapę.
 - **Kod:** `.ai/scripts/gen_editor_df.py` (`--verify` OK) → `etapd/src/patches.h`
   **343 wpisy** (blok `PATCHES_ED`).
 - **`EtapD.dll`:** 82 944 B, SHA256
-  `C331242B34A914A58173D98B8807E92C829B2F439BADB1B3323EE59F1368DFC4`
-  (kopia w katalogu gry identyczna).
+  `7D4729FC18E01E5651AAE8796996C11B80FBD7A92AC9A2ACB090DFC8B4A42CD2`
+  (kopia w katalogu gry identyczna; przebudowany 26.12 — patrz
+  `HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md`).
 - **`launcher_editor.exe`:** 44 544 B, SHA256
-  `6972B4C2C58B54644D46410161C62C7B0DBFF46CAF9B460E5A756681BBBBE3E2`
-  (kopia w katalogu gry identyczna).
+  `0F6BE94F3529219153D117F831619CA93C48B3BC2B371DD19E83E8EABABACCB0`
+  (kopia w katalogu gry identyczna; domyślnie startuje `Edytor podstawowy.exe`).
 - **Runtime:** `logs/etapd.log` → `[EtapD.dll] patches applied: 343/343 ok`,
   `MinHook initialized`.
 - **Nietknięte:** `EtapC.dll` (1235 wpisów, SHA `C593051E…6CD05`),
@@ -104,10 +105,12 @@ Backup przed D-f: `G:\Games\CnMod-backups\EtapD_D-f_20261224-094709\`
    816 260, 8 737 B): `Studnia EtapC`, `Test55`, `Chata smolarza`.
    `Test55` ma `EditGroups "none"` i nie pojawia się na liście dla domyślnego
    plemienia (to oczekiwane, nie błąd).
-5. **Uwaga środowiskowa:** `launcher_editor.exe` bez argumentu domyślnie
-   uruchamia `CN.PLMOD.exe` z `EtapD.dll` i proces kończy się
-   `0xC0000005` — nakładka jest **tylko dla edytorów**. Grę uruchamiać przez
-   `modlauncher.exe`, nie przez `launcher_editor.exe`.
+5. **Uwaga środowiskowa (naprawiona 26.12):** `launcher_editor.exe` jest **tylko
+   dla edytorów** — gra przez `modlauncher.exe`. Od przebudowy 26.12 bez argumentu
+   startuje `Edytor podstawowy.exe` (bezpieczny domyślny), a do wygody jest
+   `edytor.bat` (menu/argumenty); szczegóły:
+   `HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md`. Wcześniejsza wersja bez argumentu
+   uruchamiała `CN.PLMOD.exe` z `EtapD.dll` i kończyła się `0xC0000005`.
 
 ## 4. Zmiany w danych gry (poza gitem) i backupy
 
@@ -176,7 +179,8 @@ Kryteria i procedura (gra ma być zamknięta przed podmianą plików/DLL):
 1. Skopiować `.ai\tmp\etapd\df_test.c2m` (opcjonalnie `.c2e`) do
    `usermaps\df_test.c2m` (albo podmienić kopię `trade-test`); nie nadpisywać
    oryginału `trade-test`.
-2. Uruchomić grę przez **`modlauncher.exe`** (nie `launcher_editor.exe`!).
+2. Uruchomić grę przez **`modlauncher.exe`** (nie `edytor.bat` ani
+   `launcher_editor.exe` — te są tylko dla edytorów).
    W `logs/etapc.log` ma być `patches applied: 1235/1235 ok`.
 3. Wczytać mapę `df_test`: brak crasha, budynki „Chata smolarza” i
    „Studnia EtapC” widoczne na mapie, nazwy poprawne, `logs/crash.txt` 0 B.

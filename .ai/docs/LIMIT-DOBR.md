@@ -511,16 +511,21 @@ przez `modlauncher.exe`) obsługuje budynki/dobra 0..126. Generator
   `0x9A0→0x15D4`; naprawia OOB `0x47B2BB`);
 - finalne wpisy Etap D: `0x41DF9C→0x7E`, `0x41EDF4→0x7E`, `0x40A648→0x7F`.
 
-`EtapD.dll` 82 944 B SHA `C331242B34A914A58173D98B8807E92C829B2F439BADB1B3323EE59F1368DFC4`;
-`launcher_editor.exe` SHA `6972B4C2C58B54644D46410161C62C7B0DBFF46CAF9B460E5A756681BBBBE3E2`;
-backup `G:\Games\CnMod-backups\EtapD_D-f_20261224-094709\`. `logs/etapd.log`:
-`patches applied: 343/343 ok`. Test: oba edytory widzą „Chata smolarza” i
+`EtapD.dll` 82 944 B SHA `7D4729FC18E01E5651AAE8796996C11B80FBD7A92AC9A2ACB090DFC8B4A42CD2`;
+`launcher_editor.exe` SHA `0F6BE94F3529219153D117F831619CA93C48B3BC2B371DD19E83E8EABABACCB0`
+(przebudowa 26.12 z `etapd/build.bat`; backup `G:\Games\CnMod-backups\EtapD_launcher_20261226-200240\`,
+wcześniej `EtapD_D-f_20261224-094709`). Źródła `etapd/` są w repo; uruchamianie edytorów:
+`edytor.bat` (menu 1/2 lub `podstawowy`/`remik`) albo `launcher_editor.exe` (bez argumentu
+domyślnie `Edytor podstawowy.exe`, nie gra; `EtapD` nigdy w grze). `logs/etapd.log`:
+`patches applied: 343/343 ok`. Test: oba edytory widzą "Chata smolarza" i
 „Studnia EtapC” (lista 38 pozycji), zapis `sethouse` po nazwie i ponowne
 otwarcie OK. Dane poza gitem: przywrócone `Data\Edit` (brak `pal.pcx` = CRT
 abort, nie błąd patchy), nowy `Data\text\pol\strings\gameobjects\houses.ini`
 (kopia CN — naprawia crash Remika `0x425F84` przy braku nazw domów 55..57),
 dopisane 3 `[GfxHouse]` w `EdytorByRemik\ejkfhsnkjehbhouses.ini`.
-Szczegóły: [`HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`](HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md).
+Szczegóły: [`HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`](HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md)
+i [`HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md`](HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md)
+(uruchamiacz `edytor.bat` + bezpieczny `launcher_editor.exe`, źródła `etapd/` w repo).
 
 ---
 
