@@ -50,7 +50,7 @@ liczniki w runtime nadal sięgają 66 (`0x43`). To najczęstsze nieporozumienie 
 | 4b | `prodmap[]` w `house_type` (`+0x4D8`) | **127** (mapa **bajtowa**) | **OK od 24.11 (S1)** | tylko zapis (`0x415849`), zero odczytów — zmiana na bajt znosi kolizję z `+0x5E0` |
 | 4c | `revmap[]` w `vehicletype` (`+0x78`) + flagi `+0x2C` + flagi `+0x184` | **127 (S2a)** / **66 (S2a)** / **55** | **limit dla 67+** | `revmap` = mapa **bajtowa 127** (S2a, wzorzec S1: init `0x7F` + `rep stosb`, czytelnik `0x44B9BD` → cave `movsx` `0x4F26A0`); flagi `logicgood` 56..66 = wolne bajty `0x64..0x6E` rekordu (S2a); `lgps` `+0x184` nadal 55 (wpis ≥56 nadpisałby `logiccommander`) → dla 67+ potrzebne S2 (powiększenie rekordu `0x1DC` lub mapy flag poza rekordem); patrz §3b/§3b.1/§3b.2 |
 | 5 | `unit+0x21C` `stan[good]` | **0..126 (S3-B1)** | **kod gotowy 02.12, test w grze pending** | `stan[g]` = **bajt 0** dworda `+0x21C+4g` dla g ≤ 66; dla 67..126 = **bajt 1** dworda `+0x21C+4(g−67)` (adres `+0x21D+4(g−67)`, 60 z 67 B). 22 dostępy zamienione na bajtowe przez dispatcher `0x4F241C`; `g>126` → NULL (zapis pomijany, odczyt 0). Stride `0xC58` bez zmian → save-safe. `stan[]` to **status UI**, nie ścieżka transportu — patrz `AUDYT-2026-11-25-FORMAT-ZAPISU-UNIT.md` §5/§6 i [`PLAN-2026-11-29-S3B-TABELA-STATUSOW.md`](PLAN-2026-11-29-S3B-TABELA-STATUSOW.md) |
-| 5b | tabela tekstów dóbr (`goods.ini` → manager `0x511698`, getter `FUN_0042F710`) | **0..67** (wymaga wpisu `stringn N`) | **OK od 15.12** | nazwa dobra to id `good*2` (+1 dla liczby mnogiej) w managerze tekstów (`FUN_0042be0f`, `stringidmultiplier 2`). **Brak wpisu `stringn N` ⇒ `FUN_0042F710` zwraca NULL** ⇒ NULL-deref w UI (`0x43968A` — pomiar tekstu, `0x4E23E5` — tooltip). **Inwariant: każde dobro, które może trafić do `selgood`/`prodmap` jednostki, musi mieć `stringn N` w `goods.ini`** (dobra 0..66 obowiązkowo; 67+ tylko gdy istnieją). Kontrola: `.ai/scripts/verify_goods_text_ids.py`, uzupełnianie: `.ai/scripts/ensure_goods_names.py`. **Strażnik (15.12):** `EtapC` hookuje `GetGoodString` (RVA `0x2F710`) → przy `NULL` zwraca `"?"` + log, więc brak nazwy nie wywala UI (dowód: żaden caller nie testuje wskaźnika nazwy na `NULL` — wszędzie trafia do funkcji dereferencujących) |
+| 5b | tabela tekstów dóbr (`goods.ini` → manager `0x511698`, getter `FUN_0042F710`) | **0..126** (wymaga wpisu `stringn N`) | **OK od 15.12; 0..126 od 27.12** | nazwa dobra to id `good*2` (+1 dla liczby mnogiej) w managerze tekstów (`FUN_0042be0f`, `stringidmultiplier 2`). **Brak wpisu `stringn N` ⇒ `FUN_0042F710` zwraca NULL** ⇒ NULL-deref w UI (`0x43968A` — pomiar tekstu, `0x4E23E5` — tooltip) i crash `CB_ADDSTRING` w edytorze (`USER32+0x77745`). **Inwariant: każde dobro, które może trafić do `selgood`/`prodmap` jednostki lub do listy combo edytora, musi mieć `stringn N` w `goods.ini`** (0..126; 71..126 to placeholdery „Dobra N”). Kontrola: `.ai/scripts/verify_goods_text_ids.py --max-good 126 --require-upto 126`, uzupełnianie: `.ai/scripts/ensure_goods_names.py`. **Strażnik (15.12):** `EtapC` hookuje `GetGoodString` (RVA `0x2F710`) → przy `NULL` zwraca `"?"` + log, więc brak nazwy nie wywala UI gry (dowód: żaden caller nie testuje wskaźnika nazwy na `NULL` — wszędzie trafia do funkcji dereferencujących); **edytor nie ma tego strażnika** — dlatego nazwy 71..126 są tam obowiązkowe (§3c.4) |
 | 6 | **budynek-instancja** (`pBld`, stride `0x7E0`): `+0x118`, `+0x328`, `+0x430`, `+0x538` | **66 slotów** (pojemność magazynu) | **OK od 26.11 (P-B)** | Tablice indeksowane **slotem** z `revmap`, nie numerem dobra. 7 akcesorów ilości dobra miało strażnik `cmp good,0x43` → podniesiony do `0x7F` (dobra 0..126). 66 to limit fizycznej pojemności magazynu, nie limit numeru dobra |
 | 7 | granice indeksu dobra w runtime (`cmp …,0x42` → `0x43` → `0x7F`) | **127** | **OK dla 0..126 w warstwie budynku** | 34 wpisy `0x43`, 108 wpisów `0x7F`, 9 przywróconych `0x42` w `patches_ext.h` (audyt 26.11) |
 | 8 | pętle `0x37` (55) — rejestracja krajobrazu, parser `logicgood`, AI tragarza, free-barter | **66** (S2a/S2a-b/S4a) | **limit dla 67+** | `0x412B98` mapa krajobrazu → 0..126 (S4a, cave `0x4F2680`, `tag >= 2`); `0x415149` parser `logicgood` → 1..66 (S2a); `0x467608` wyszukiwarka A → 0..66 (23.11); `0x467939` wyszukiwarka B → 0..66 (S2a-b); pętle UI panelu `0x4AA4AD`/`0x4AA58D` → 1..66 (S2a); free-barter: init listy `0x4CB6B5` + refresh `0x4CC0DE` → 1..66 (S2a-b). Dla 67+: S2 + `0x7F` |
@@ -559,6 +559,26 @@ SHA `FE60A065924DC79AEAF2A64560B4730FDB48B9C381778AB149B7252425F0D96C`, backup
 `379/379 ok`, `vt 1..4,6` `slots=64`, `f66=1`, `f67..70=[1,1,1,1]`, `rev[66..70]=59..63`,
 `0x430CF0/CFC = 83fa7e/83f87e`, regresja D-a OK. W Etapie D zostało tylko pełne **D-e**.
 Szczegóły: [`HANDOFF-2026-12-26-D-b-D-c-D-d-MAGAZYNY-POJAZDY-HANDEL.md`](HANDOFF-2026-12-26-D-b-D-c-D-d-MAGAZYNY-POJAZDY-HANDEL.md).
+
+### 3c.4. Nazwy dóbr 71..126 w `goods.ini` — crash list dóbr edytora (NAPRAWIONE 27.12.2026)
+
+**Objaw:** otwarcie `Warunki zwycięstwa` (DLG159, toolbar `0x8013`) crashowało w
+`USER32.dll+0x77745` (`mov ax, word ptr [esi]`, `0xC0000005` / `0xC000041D`).
+**Przyczyna:** D-f podniósł pętle wypełniania combo dóbr `FUN_0041DF50`/`FUN_0041ED90`
+(`0x41DF9C`/`0x41EDF4` `0x37→0x7E`, 127 pozycji), a `goods.ini` miał nazwy tylko **0..70**
+(71 par). Dla dobra 71 `FUN_0040B690(good,2)` zwracało NULL, a `FUN_00413310` wołało
+`CB_ADDSTRING (0x143)` z NULL. Edytor (inaczej niż gra) nie ma strażnika `GetGoodString`.
+**Naprawa (dane, bez zmian DLL/EXE):** `goods.ini` + pary `stringn`/`string` 71..126 =
+`"Dobra N"` (`ensure_goods_names.py --write --from 71 --to 126`); 3382 → **5815 B**,
+nagłówek `0x91→0x101`, 127 par, cp1250/CRLF/BOM-free; backup
+`goods.ini.bak_goodsname_20261227_125108` + kopia w `G:\Games\CnMod-backups\goods-20261227-125108\`.
+**Weryfikacja w żywym edytorze:** `Warunki zwycięstwa` (5 combo ×127, `Węgiel` pod `[66]`,
+wybór 66 + OK bez crashu), po dodaniu gracza AI (`Właściwości graczy`, `ai player`) aktywne
+`Trybuty dla graczy` (4 combo ×127) i `Definiowanie ofert handlowych` (5 combo ×127) —
+wszędzie `Węgiel` pod `[66]`; `verify_goods_text_ids --max-good 126 --require-upto 126` OK,
+`ini_normalize` 0 zmian. Węgla **nie ma** w liście zbieracza (DLG151) — to zamierzone;
+budynek `Chata smolarza` jest na liście budynków (D-f).
+Szczegóły: [`HANDOFF-2026-12-27-NAZWY-DOBR-EDYTOR-KOMBO.md`](HANDOFF-2026-12-27-NAZWY-DOBR-EDYTOR-KOMBO.md).
 
 ---
 

@@ -335,6 +335,20 @@ backup `EtapD_D-a_20261226-205104\`. Test żywego RAM (`edytor.bat podstawowy` P
 - D-d (2 wpisy): E8a/b `0x430CF0`/`0x430CFC` `0x37→0x7E`.
 `gen_editor_df.py` / `etapd/src/patches.h`: 349 → **379 wpisów** (`--verify` OK); `EtapD.dll` 86 016 B SHA `FE60A065…D96C`, `launcher_editor.exe` 44 544 B SHA `FA4EC175…C2FE`, backup `EtapD_D-cd_20261226-210406\`. Test żywego RAM obu edytorów (PID 21000/19304): `379/379 ok`, `vt 1..4,6` mają `slots=64`, `f66=1`, `f67..70=[1,1,1,1]`, `rev[66..70]=59..63`, `0x430CF0/CFC = 83fa7e/83f87e`, regresja D-a OK (`slots[66]=92`). Handoff: `HANDOFF-2026-12-26-D-b-D-c-D-d-MAGAZYNY-POJAZDY-HANDEL.md`, `LIMIT-DOBR.md` §3c.3.
 
+**Nazwy dóbr 71..126 w `goods.ini` — crash list dóbr edytora (27.12) — NAPRAWIONE (dane).**
+Pytanie użytkownika „czy już można ustawiać węgiel w edytorze?”: węgiel 66 jest w listach
+**Warunki zwycięstwa** (`0x8013`, DLG159), **Trybuty dla graczy** (`0x800D`, DLG155) i
+**Definiowanie ofert handlowych** (`0x800F`, DLG158 — te dwa aktywne po dodaniu gracza AI
+w `Właściwości graczy` `0x800B`); nie ma go w liście zbieracza (DLG151, zamierzone).
+D-f podniósł pętlę combo do 127 (`0x41DF9C`/`0x41EDF4` `0x37→0x7E`), a `goods.ini` miał
+nazwy tylko 0..70 ⇒ dla dobra 71 NULL w `CB_ADDSTRING` → crash `USER32+0x77745`.
+Naprawa: `goods.ini` + placeholdery `Dobra 71..126` (5815 B, nagłówek `0x101`, backup
+`goods.ini.bak_goodsname_20261227_125108` + `G:\Games\CnMod-backups\goods-20261227-125108\`);
+DLL/EXE nietknięte. Test żywy: wszystkie 3 okna bez crashu, combo ×127, `Węgiel` pod `[66]`,
+wybór 66+OK OK; `verify_goods_text_ids --max-good 126 --require-upto 126` OK,
+`ini_normalize` 0 zmian. Handoff: `HANDOFF-2026-12-27-NAZWY-DOBR-EDYTOR-KOMBO.md`,
+`LIMIT-DOBR.md` §3c.4.
+
 **Test w grze (26.12): ZALICZONY** — potwierdzenie użytkownika: „Działa. Są nowe
 budynki w edytorze i widać je w zmodyfikowanej mapie w grze”. **Do zrobienia w Etapie D:**
 wyłącznie pełne **D-e** (`tribetypes.ini`).
