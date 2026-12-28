@@ -49,6 +49,29 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
 - Szczegóły i dowody: [`HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md`](HANDOFF-2026-12-26-D-f-BUDYNKI-55-126.md),
   [`HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md`](HANDOFF-2026-12-26-URUCHAMIACZ-EDYTORA.md).
 
+## Aktualizacja 28.12.2026 — Lsc (sterta węgla w oknie „Wstawianie elementów otoczenia”) WDROŻONY
+
+- **Dwie przyczyny:** (1) **dane** — paleta `random_groups_landscapes_edit_external.cif`
+  (obie kopie) nie miała grupy `Coal` z `coal pile 01`; `.ai/scripts/add_coal_pile.py`
+  dokłada 9 linii body (nagłówek `0x627→0x630`, 45 004 B, MD5
+  `D7F656E4D2637FA8655B997B7073695F`, backup `.bak_coalpalette_20261227_232944`);
+  (2) **kod** — `FUN_004742df` miał `landscapetypes` (`DAT_005542a0`) tylko 88 rekordów
+  (`0x35A0`, init/guard `0x58`) ⇒ LT ≥ 88 (`coal` 88, `textile` 89, `saltpeter` 90) pomijane.
+- **Patch:** 3 wpisy w `gen_editor_df.py` / `etapd/src/patches.h` (379 → **382**, `--verify` OK):
+  `0x474311` `0x35A0→0x4D64`, `0x47432D` `0x58→0x7F`, `0x4743F6` `0x58→0x7F`.
+  `EtapD.dll` 86 528 B SHA `4921A340…A96E46`, `launcher_editor.exe` 44 544 B SHA
+  `0D76D46A…C030B9`; backup `G:\Games\CnMod-backups\EtapD_Lsc_20261228-213013\`;
+  `logs/etapd.log`: `382/382 ok`.
+- **Test żywy (Edytor podstawowy):** `DAT_005542a0` 127 rekordów, rekord 88 = `coal`
+  (`land=1 maxval=6 actions=2 flags=0x18`); paleta `Goods`/`All Groups` = 68 pozycji,
+  rekord 194 = `Coal`, klik mapy (350,850) rysuje stertę; zapis `0xE104` daje parę
+  `coal_persist_out.c2m` (137 834 B) + `.c2e`, po ponownym otwarciu sterta widoczna.
+  Kontrola: nowy DLL + stara paleta = 67; stary DLL + stara paleta = 67.
+- **Uwaga:** wcześniejszy wynik 12 639 B przy `WM_COMMAND 0xE103` na `.c2m` to niezależne
+  od Lsc zachowanie (identyczny SHA na starym i nowym DLL); pełny zapis przez `0xE104`.
+- Szczegóły: [`HANDOFF-2026-12-28-LSC-STERTA-WEGLA-EDYTOR.md`](HANDOFF-2026-12-28-LSC-STERTA-WEGLA-EDYTOR.md),
+  `LIMIT-DOBR.md` §3c.5.
+
 ## Co już zrobiliśmy
 - [x] Rekonesans adresów: 0x41DF9C, 0x41EDF4, 0x40A648
 - [x] `etapd/` – projekt bazujący na EtapC (MinHook + log); źródła i `build.bat` w repo
@@ -92,6 +115,11 @@ Etap D (wsparcie Edytora map) został zainicjowany. Stworzyliśmy **oddzielną r
       zapis `staticobjects.inc` (E7/E7b `0x46AA70`/`0x46AA35`), etykiety ładunku (E9 `0x44D2E0`, guard 66).
 - [x] **D-d. Handel (26.12.2026, `379/379 ok` w obu edytorach)** — zapis `tradeagreement`
       (`0x430CF0`, `0x430CFC` `cmp …,0x37→0x7E`): oba dobra `1..126`.
+- [x] **Lsc. Paleta otoczenia / sterta węgla (28.12.2026, `382/382 ok` w Edytorze podstawowym)** —
+      dane: grupa `Coal` + `coal pile 01` w obu kopiach `random_groups_landscapes_edit_external.cif`
+      (`add_coal_pile.py`); kod: `FUN_004742df` 88→127 rekordów `landscapetypes`
+      (`0x474311`/`0x47432D`/`0x4743F6`). Szczegóły:
+      [`HANDOFF-2026-12-28-LSC-STERTA-WEGLA-EDYTOR.md`](HANDOFF-2026-12-28-LSC-STERTA-WEGLA-EDYTOR.md).
 - [ ] **D-e. Plemię/zawody** — `tribetypes.ini` (`FUN_0045FE97`, 10 granic `0x37`/`0x42`
       pod `0x4602A5`–`0x4604DA`): job 56 („smolarz") i dobra 66+ odpadają.
 

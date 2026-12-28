@@ -580,6 +580,35 @@ wszędzie `Węgiel` pod `[66]`; `verify_goods_text_ids --max-good 126 --require-
 budynek `Chata smolarza` jest na liście budynków (D-f).
 Szczegóły: [`HANDOFF-2026-12-27-NAZWY-DOBR-EDYTOR-KOMBO.md`](HANDOFF-2026-12-27-NAZWY-DOBR-EDYTOR-KOMBO.md).
 
+### 3c.5. Lsc — sterta węgla w oknie „Wstawianie elementów otoczenia” (WDROŻONE 28.12.2026)
+
+**Cel:** umożliwić postawienie sterty węgla (`coal pile 01`, LogicType 88) w edytorze map
+w oknie `Wstawianie elementów otoczenia` (DLG 135, `0x8022`).
+**Dwie przyczyny (dowody w [`HANDOFF-2026-12-28-LSC-STERTA-WEGLA-EDYTOR.md`](HANDOFF-2026-12-28-LSC-STERTA-WEGLA-EDYTOR.md)):**
+1. **Dane palety:** `random_groups_landscapes_edit_external.cif` (obie kopie:
+   `Data\Edit\randomgroups\` i `Data\randomgroups\`) nie miały grupy `Coal` z pozycjami
+   `coal pile 01` 1..5. Naprawa: `.ai/scripts/add_coal_pile.py` (dry-run/`--write`, idempotentny)
+   — 9 linii body, nagłówek `0x627→0x630`, oba pliki **45 004 B**, MD5
+   `D7F656E4D2637FA8655B997B7073695F`; backupy `*.bak_coalpalette_20261227_232944`.
+2. **Kod edytora:** `FUN_004742df` alokował/memsetował `landscapetypes` (`DAT_005542a0`,
+   rekord `0x9C` B) tylko na **88 rekordów** (`0x35A0`), init/guard parsera `0x58`;
+   modowe sterty LT 88..90 (`coal`/`textile`/`saltpeter`) nie były ładowane. 3 wpisy
+   w `gen_editor_df.py` → `patches.h` (**379→382**, `--verify` OK):
+   `0x474311` `0x35A0→0x4D64` (127×`0x9C`), `0x47432D` `0x58→0x7F`,
+   `0x4743F6` `0x58→0x7F`.
+**Build/stan:** `EtapD.dll` 86 528 B SHA `4921A340…A96E46`, `launcher_editor.exe`
+44 544 B SHA `0D76D46A…C030B9`; backup `EtapD_Lsc_20261228-213013\`; `logs/etapd.log`
+`382/382 ok`.
+**Test żywy (`Edytor podstawowy.exe`):** tabela 127 rekordów — rekord 88 `coal`
+(`land=1 water=0 every=0 maxval=6 actions=2 flags=0x18`); paleta z filtrem `Goods`/`All Groups`
+ma 68 pozycji, wybór rekordu 194 = `Coal`, klik mapy w (350,850) rysuje stertę; pełny zapis
+`0xE104` → `coal_persist_out.c2m` 137 834 B (baseline bez sterty 137 819 B), po ponownym
+otwarciu sterta widoczna; `crash.txt` 0 B. Kontrola: nowy DLL + stara paleta = 67 pozycji;
+stary DLL + stara paleta = 67. Wcześniejsza „anomalia zapisu 12 639 B” (`0xE103` na `.c2m`)
+niezależna od Lsc (ten sam SHA na starym i nowym DLL; pełny zapis to `0xE104` → para `.c2m`+`.c2e`).
+**Poza zakresem:** `DAT_005582b8`/`FUN_0047b958` (mapa odwrotna stert, pętla `0x38` = 56)
+oraz ewentualne wpisy palety dla `textile`/`saltpeter` (LT 89/90); pełne **D-e** nadal otwarte.
+
 ---
 
 ## 4. Zweryfikowane miejsca limitu (disasm, 23.11.2026)

@@ -30,8 +30,13 @@ Cel: Edytor podstawowy.exe / Remik's Editor.exe ma obslugiwac dobra i budynki
     * E7: zapis staticobjects.inc dla dobr pojazdu 0..126 (+ cave flagi),
     * E9: etykiety ladunku pojazdu 0..126 (guard max 66 wpisow w local_39c),
     * E8 (D-d): tradeagreement 1..126 (0x430CF0/0x430CFC: 0x37 -> 0x7E).
+  - Etap D / Lsc (landscapetypes edytora 0..126):
+    * FUN_004742df: alloc+memset 0x35A0 -> 0x4D64 (88 -> 127 rekordow x 0x9C),
+      init loop 0x58 -> 0x7F, parser guard uVar4 < 0x58 -> 0x7F.
+      Bez tego sterty z LT >= 88 (coal 88, textile 89, saltpeter 90) sa
+      niewidoczne w tabeli i nie da sie ich postawic w oknie "Lsc".
 
-Wynik: wpisy w etapd/src/patches.h (D-f 343 + D-a 6 + D-c/D-d, --verify OK).
+Wynik: wpisy w etapd/src/patches.h (D-f + D-a + D-c/D-d + Lsc, --verify OK).
 
 Uzycie:
   python .ai\\scripts\\gen_editor_df.py            # lista + kontrola bajtow
@@ -179,6 +184,16 @@ RAW_SITES = [
     # --- Etap D / D-d: handel (tradeagreement 1..126) ---
     (0x430CF0, 2, 1, '37', '7E', 'D-d E8a: tradeagreement good1 guard <= 0x7E (1..126)'),
     (0x430CFC, 2, 1, '37', '7E', 'D-d E8b: tradeagreement good2 guard <= 0x7E (1..126)'),
+
+    # --- Etap D / Lsc: landscapetypes edytora 0..126 (sterty LT 88..90) ---
+    # FUN_004742df: alloc+memset wspolny esi 0x35A0 (88x0x9C) -> 0x4D64 (127x0x9C),
+    # petla init 0x58 -> 0x7F, guard parsera uVar4 < 0x58 -> 0x7F.
+    (0x474310, 1, 4, 'a0350000', '644d0000',
+     'Lsc: landscapetypes alloc/memset 127 x 0x9C (0x4D64)'),
+    (0x47432A, 3, 4, '58000000', '7F000000',
+     'Lsc: landscapetypes init 127 rekordow'),
+    (0x4743F4, 2, 1, '58', '7F',
+     'Lsc: landscapetypes parser guard < 0x7F'),
 ]
 
 # Mostki do stubow revmap: (VA, dlugosc, old_hex, cel cave rva, opis)
@@ -526,7 +541,9 @@ def verify(pe, img, entries):
     expect(0x455E78, 'cmp', 'esi, 0x6730', 'D-a E4: name->good id loop 127 records')
     expect(0x47AAC4, 'mov', 'esi, 0x6730', 'D-a E3a: goodtypes alloc+memset 127 x 0xD0')
     expect(0x47AB55, 'cmp', 'eax, 0x7f', 'D-a E3b: goodtypes good id guard')
-    expect(0x474310, 'mov', 'esi, 0x35a0', 'landscapetypes 0x35A0 bez zmian (88 x 0x9C)')
+    expect(0x474310, 'mov', 'esi, 0x4d64', 'Lsc: landscapetypes alloc/memset 127 x 0x9C')
+    expect(0x47432A, 'mov', 'dword ptr [ebp - 4], 0x7f', 'Lsc: landscapetypes init 127 rekordow')
+    expect(0x4743F4, 'cmp', 'eax, 0x7f', 'Lsc: landscapetypes parser guard < 0x7F')
     expect(0x4A130A, 'cmp', 'dword ptr [ebp - 0x18], 0x35a0', 'FUN_004A112B bez zmian (allowgood 66 B)')
 
     print('--- D-c/D-d: pojazdy i handel (0..126) ---')
