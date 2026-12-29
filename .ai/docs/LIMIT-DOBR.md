@@ -607,7 +607,44 @@ otwarciu sterta widoczna; `crash.txt` 0 B. Kontrola: nowy DLL + stara paleta = 6
 stary DLL + stara paleta = 67. Wcześniejsza „anomalia zapisu 12 639 B” (`0xE103` na `.c2m`)
 niezależna od Lsc (ten sam SHA na starym i nowym DLL; pełny zapis to `0xE104` → para `.c2m`+`.c2e`).
 **Poza zakresem:** `DAT_005582b8`/`FUN_0047b958` (mapa odwrotna stert, pętla `0x38` = 56)
-oraz ewentualne wpisy palety dla `textile`/`saltpeter` (LT 89/90); pełne **D-e** nadal otwarte.
+oraz ewentualne wpisy palety dla `textile`/`saltpeter` (LT 89/90); pełne **D-e** — patrz §3c.6.
+
+### 3c.6. D-e — pełne `tribetypes.ini`: zawody 0..56, dobra 0..126 (WDROŻONE 29.12.2026)
+
+**Cel:** edytory map mają przyjmować i zachowywać pełny zakres `tribetypes.ini`
+(zawód 56 „Smolarz”, dobra 66..126, budynki 0..126 z D-f).
+**Zmiany (203 wpisy w `gen_editor_df.py` / `patches.h`, 382→585, `--verify` OK):**
+- **Rekord plemienia** `0x282F0→0x2A280` (pula `0x697B60→0x6EA900`, dword stride
+  `0x6B82→0xA8A0`), ogon po starym `0x282F0`: `allowjob` 57 B (`0x282F0`),
+  `allowgood` 127 B (`0x2832C`), `allowequip` 127 B (`0x283AC`), `allowvehicle` 7 B
+  (`0x2842C`), `needforjob` 57×`0x14` (`0x28434`), `needforgood` 127×`0x14` (`0x288A8`),
+  `needforequip` 127×`0x14` (`0x29294`), `trainforgood` 127×4 (`0x29C80`),
+  `prodmap` 127×8 (`0x29E7C`); `setatomic` init `0x1420→0x147C` (57×`0x5C` dwordów).
+  Pola domu z D-f (`0x1AE08/*`, per-house `0x1B87F...`) bez zmian.
+- **Aktor** `0x7430→0xC790` (pula `0x913C0/0x913C4→0xF9740/0xF9744`, dword stride
+  `0x12A0→0x31E4`, limit 4× `0x12A00→0x31E40`, koniec pętli 20× `0x185EA→0x3F73A`);
+  tablice na ogonie: `jobs B 0x7430`, `goods A 0x8906`, `goods A2 0x9DDC`,
+  `goods B 0xB2B2` (42 wiersze × `0x7F`). Osie domów D-f bez zmian.
+- **Parser `FUN_0045FE97` i konsumenci** (`FUN_0046345A`, ctor `FUN_004628DC`,
+  `FUN_00463323`, `FUN_00456CEF`, `FUN_004586C1`, `FUN_0047BEF6` i pętle
+  `0x42D...`/`0x463...`/`0x47B...`/`0x47C...`/`0x492...`/`0x4A1...`):
+  granice zawodów `0x38→0x39`, dóbr `0x42→0x7F`, `jobEnablesEquipment item`
+  `0x37→0x38`, `0x45E168` `0x42→0x43` (`stan[]` 1..66, bez 67+), bazy
+  `0x1278/0x1D4C/0x3C78/0x948→0x8906/0x9DDC/0xB2B2/0x7430`.
+- **Celowo bez zmian:** `FUN_004A112B` (`0x4A130A`/`0x4A137D` — pętla dóbr 0..65,
+  bufor 66 wpisów `this+0x71C`; 127 byłoby OOB); `DAT_005582b8`/`FUN_0047b958`
+  (mapa odwrotna stert, Lsc).
+**Build/stan:** `EtapD.dll` 93 696 B SHA `88A837ED…901B`, `launcher_editor.exe`
+44 544 B SHA `CF17AE9B…DE81`; backup `EtapD_De_20261228-231526\`;
+`logs/etapd.log` `585/585 ok` w obu edytorach; `crash.txt` 0 B.
+**Test żywy:** RAM `Edytor podstawowy.exe` (`CN.PLMOD\tribetypes12\tribetypes.ini`):
+plemiona 1..4 mają `allowjob[56]=1`, `allowgood[66]=1`, `allowhouse[57]=1`,
+`allowvehicle[6]=1`, `needforjob[56]=[10,1,8,0,0]`; zawód 56: `goodList=[66]`,
+`jobDefaultGood=66`, `trainforjob[56]=10`, `prodmap[66]=(56,57)`, `setatomic[56]` =
+`0x4C/0x4C/0x2F/0x33/0x58`. Otwarcie mapy `coal_persist_out.c2m` (regresja Lsc) OK,
+pula aktorów co `0xC790`. Test użytkownika: „przetestowałem i działało” — ZALICZONY.
+**Poza zakresem:** `FUN_004A112B` (bufor 66→127) i `DAT_005582b8`/`FUN_0047b958`.
+Szczegóły: [`HANDOFF-2026-12-29-D-e-PLEMIE-ZAWODY.md`](HANDOFF-2026-12-29-D-e-PLEMIE-ZAWODY.md).
 
 ---
 
