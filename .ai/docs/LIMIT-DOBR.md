@@ -949,6 +949,22 @@ w `house_type` (`revmap` i pominięte wcześniej `prodmap`), lista zapasów 66 s
 
 ---
 
+### 3c.7. D-v - pojazdy typ 1 „Wózek Ręczny” i typ 2 „Zaprzęg” w edytorze (WDROŻONE 29.12.2026)
+
+Okno „Wstawianie pojazdów” (DLG 152) miało filtr `{3,5}` (Drakkar, Katapulta);
+typy 1/2/4/6 były odrzucane w `FUN_0042CE1A` (wczesne `cmp/je` bez lookupu
+jobgraphics) i w walidacji stawiania `FUN_0042CED2` (tylko 3/4 woda, 5 ląd z
+footprintem). D-v wystawia **typ 1 (handcart)** i **typ 2 (`oxcart` — wóz z
+wołem, jobgraphics paleta `oxcart`)**: 4 wpisy strony + 2 cave (`0xDE900` filtr
+`{1,2,3,5}`, `0xDE920` stawianie teren==1 bez footprintu — `logicsize 0`).
+Typ 6 „Wóz” celowo niewystawiony: duplikat name `oxcart` z typem 2 i stan
+przejściowy (`logictransformvehicleType 2`). Zapis `setvehicle … "oxcart"`
+identyczny z mapami CN.PLMAPS (loader `FUN_00455E0E` zwraca pierwsze trafienie
+= typ 2). 599 wpisów `patches.h` (585→599); `EtapD.dll` 94 720 B. Test: stawianie
++ zapis + wczytanie mapy potwierdzone przez użytkownika. Nie dotyczy gry —
+`EtapC`/`cnmod_hook` nietknięte. Szczegóły:
+[`HANDOFF-2026-12-29-D-v-POJAZDY-TYP1-2.md`](HANDOFF-2026-12-29-D-v-POJAZDY-TYP1-2.md).
+
 ## 10. Powiązane
 
 - [`HANDOFF-2026-11-23-JOB24-PLANISTA-HQ-55.md`](HANDOFF-2026-11-23-JOB24-PLANISTA-HQ-55.md) — §10: skrót zakresu (działa 1..66), dowód z logu.

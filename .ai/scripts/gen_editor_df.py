@@ -1,4 +1,4 @@
-"""Etap D (D-f, D-a, D-c/D-d, Lsc, D-e) - generator i weryfikator patchy edytora.
+"""Etap D (D-f, D-a, D-c/D-d, Lsc, D-e, D-v) - generator i weryfikator patchy edytora.
 
 Cel: Edytor podstawowy.exe / Remik's Editor.exe ma obslugiwac dobra i budynki
 0..126 (jak gra po S2-3):
@@ -48,8 +48,22 @@ Cel: Edytor podstawowy.exe / Remik's Editor.exe ma obslugiwac dobra i budynki
       pochodne aktora 0x12A0 -> 0x31E4 / 0x12A00 -> 0x31E40 / 0x185EA.
     * celowo bez zmian: FUN_004A112B (0x4A130A/0x4A137D) - bufor 66 entries
       `this+0x71C`; petla dobr 0..65 (pelne 127 byloby OOB).
+  - Etap D / D-v (pojazdy typ 1 "Wozek Reczny" i typ 2 "Zaprzeg" w edytorze map):
+    * FUN_0042CE1A (0x42CE21 typ 1, 0x42CE2B typ 2): typy 1 i 2 nie sa juz
+      odrzucane przed szukaniem w jobgraphics (74 23 / 74 19 -> 90 90), dzieki
+      czemu sa na liscie dialogu 152;
+    * FUN_0041F4D0 (0x41F550): filtr listy typow {3,5} -> {1,2,3,5} przez cave;
+    * FUN_0042CE92 (0x42CEAE): sprawdzenie postawienia dla typow 1 i 2 przez
+      cave (teren == 1, jak katapulta, bez petli footprintu bo logicsize 0),
+      reszta typow bez zmian -> oryginalny FUN_0042CED2.
+    * Typ 2 ("Zaprzeg", wewnetrznie "oxcart") to wlasnie woz z wołem - mapa
+      statyczna w grze/edytorze rozwiazuje "oxcart" na indeks 2 (pierwsze
+      trafienie w FUN_00455E0E), a typ 2 ma palete jobgraphics "oxcart".
+      Typ 6 ("Woz") ma to samo name "oxcart" i jest tylko stanem przejsciowym
+      przed transformacja (logictransformvehicleType 2); nie wystawiamy go,
+      bo zapis setvehicle nie odroznia go od typu 2.
 
-Wynik: wpisy w etapd/src/patches.h (D-f + D-a + D-c/D-d + Lsc + D-e, --verify OK).
+Wynik: wpisy w etapd/src/patches.h (D-f + D-a + D-c/D-d + Lsc + D-e + D-v, --verify OK).
 
 Uzycie:
   python .ai\\scripts\\gen_editor_df.py            # lista + kontrola bajtow
@@ -84,6 +98,10 @@ CAVE_DC_REV17   = 0xDE870  # z 0x474AB3 (6 B call+nop)
 CAVE_DC_REV16   = 0xDE880  # z 0x474ABB (6 B call+nop)
 CAVE_DC_CHKFLAG = 0xDE890  # z 0x46AA35 (5 B jmp)
 CAVE_DC_E9GUARD = 0xDE8B0  # z 0x44D2E0 (7 B jmp+2nop)
+
+# Cave D-v: odblokowanie pojazdow typu 1 (Wozek Reczny) i 2 (Zaprzeg) w edytorze map
+CAVE_DV_FILTER = 0xDE900  # z 0x41F550 (5 B jmp) - filtr listy {1,2,3,5}
+CAVE_DV_CHECK  = 0xDE920  # z 0x42CEAE (5 B call) - sprawdzenie postawienia typow 1 i 2
 
 # --- Etap D / D-e (tribetypes.ini: job 0..56, dobra 0..126, domy 0..126) ---
 # Rekord plemienia po D-f ma stride 0x282F0 (pola 0..0x282EF). D-e doklada ogon
@@ -274,6 +292,10 @@ def _jmp32(from_rva, to_rva):
     return b'\xE9' + struct.pack('<i', to_rva - (from_rva + 5))
 
 
+def _call32(from_rva, to_rva):
+    return b'\xE8' + struct.pack('<i', to_rva - (from_rva + 5))
+
+
 def _emit_chunked(entries, rva, data, desc):
     off = 0
     part = 1
@@ -343,6 +365,68 @@ def build_dc_caves():
         (CAVE_DC_REVMAP,  bytes(c_rev), 'D-c cave: vt revmap movsx'),
         (CAVE_DC_CHKFLAG, bytes(c_chk), 'D-c cave: vt logicgood check flag'),
         (CAVE_DC_E9GUARD, bytes(c_e9),  'D-c cave: E9 cargo loop 0..126 guard 66'),
+    ]
+    return site_patches, caves
+
+
+def build_dv_caves():
+    """Buduje (site_patches, caves) dla D-v (typy 1 Wozek Reczny i 2 Zaprzeg)."""
+    # 1) CAVE_DV_FILTER: z 0x41F550 (5 B) -> powrot allow 0x41F55A / skip 0x41F5A2
+    #    cmp ebx,5; je allow; cmp ebx,3; je allow; cmp ebx,1; je allow;
+    #    cmp ebx,2; je allow; jmp skip; allow: jmp 0x41F55A
+    c_fil = bytearray(b'\x83\xFB\x05\x74\x14'
+                      b'\x83\xFB\x03\x74\x0F'
+                      b'\x83\xFB\x01\x74\x0A'
+                      b'\x83\xFB\x02\x74\x05')
+    assert len(c_fil) == 20
+    c_fil += _jmp32(CAVE_DV_FILTER + len(c_fil), 0x41F5A2 - BASE)
+    assert len(c_fil) == 25
+    c_fil += _jmp32(CAVE_DV_FILTER + len(c_fil), 0x41F55A - BASE)
+    assert len(c_fil) == 30
+
+    # 2) CAVE_DV_CHECK: z 0x42CEAE (5 B call) -> powrot 0x42CEB3.
+    #    [esp+4]=tile, [esp+8]=typ; typ==1 lub typ==2: teren (FUN_0045AE55)
+    #    == 1 -> ret 8, inaczej oryginalny FUN_0042CED2 (jmp).
+    c_chk = bytearray(b'\x8B\x44\x24\x08')        # mov eax,[esp+8]
+    c_chk += b'\x83\xF8\x01'                       # cmp eax,1
+    c_chk += b'\x74\x05'                           # je land (offset 14)
+    c_chk += b'\x83\xF8\x02'                       # cmp eax,2
+    c_chk += b'\x75\x1D'                           # jne orig (offset 43)
+    assert len(c_chk) == 14
+    c_chk += b'\xFF\x74\x24\x04'                   # push dword [esp+4] (tile)
+    assert len(c_chk) == 18
+    c_chk += _call32(CAVE_DV_CHECK + len(c_chk), 0x4537C9 - BASE)
+    assert len(c_chk) == 23
+    c_chk += b'\x59'                               # pop ecx
+    c_chk += b'\x8B\xC8'                           # mov ecx,eax
+    assert len(c_chk) == 26
+    c_chk += _call32(CAVE_DV_CHECK + len(c_chk), 0x45AE55 - BASE)
+    assert len(c_chk) == 31
+    c_chk += b'\x83\xF8\x01'                       # cmp eax,1
+    c_chk += b'\x0F\x94\xC0'                       # sete al
+    c_chk += b'\x0F\xB6\xC0'                       # movzx eax,al
+    c_chk += b'\xC2\x08\x00'                       # ret 8
+    assert len(c_chk) == 43
+    c_chk += _jmp32(CAVE_DV_CHECK + len(c_chk), 0x42CED2 - BASE)
+    assert len(c_chk) == 48
+
+    site_patches = [
+        (0x42CE21 - BASE, 0, 2, bytes.fromhex('7423'),
+         b'\x90\x90',
+         'D-v: FUN_0042CE1A typ 1 nie jest odrzucany (jobgraphics lookup)'),
+        (0x42CE2B - BASE, 0, 2, bytes.fromhex('7419'),
+         b'\x90\x90',
+         'D-v: FUN_0042CE1A typ 2 nie jest odrzucany (jobgraphics lookup)'),
+        (0x41F550 - BASE, 0, 5, bytes.fromhex('83FB057405'),
+         _jmp32(0x41F550 - BASE, CAVE_DV_FILTER),
+         'D-v: filtr listy pojazdow {3,5} -> {1,2,3,5} przez cave'),
+        (0x42CEAE - BASE, 0, 5, bytes.fromhex('E81F000000'),
+         _call32(0x42CEAE - BASE, CAVE_DV_CHECK),
+         'D-v: FUN_0042CE92 sprawdzenie typow 1/2 -> cave'),
+    ]
+    caves = [
+        (CAVE_DV_FILTER, bytes(c_fil), 'D-v cave: filtr listy pojazdow {1,2,3,5}'),
+        (CAVE_DV_CHECK, bytes(c_chk), 'D-v cave: sprawdzenie postawienia typow 1/2'),
     ]
     return site_patches, caves
 
@@ -603,6 +687,12 @@ def build_entries(pe, img):
     for rva, blob, desc in dc_caves:
         _emit_chunked(entries, rva, blob, desc)
 
+    # D-v cave'y (Wozek Reczny typu 1 w edytorze)
+    dv_sites, dv_caves = build_dv_caves()
+    entries.extend(dv_sites)
+    for rva, blob, desc in dv_caves:
+        _emit_chunked(entries, rva, blob, desc)
+
     # mechaniczne podstawienia operandow
     text, md, insns = decode_text(pe, img)
     mech_counts = {old: 0 for old, _, _, _ in MECH}
@@ -698,6 +788,11 @@ def check_raw(pe, img, entries):
         if not (tlo <= rva and rva + len(blob) <= thi):
             bad += 1
             print('  ROZBIEZNOSC: cave D-c poza ogonem .text: rva 0x%X (%s)' % (rva, desc))
+    _, dv_caves = build_dv_caves()
+    for rva, blob, desc in dv_caves:
+        if not (tlo <= rva and rva + len(blob) <= thi):
+            bad += 1
+            print('  ROZBIEZNOSC: cave D-v poza ogonem .text: rva 0x%X (%s)' % (rva, desc))
     if nz:
         bad += 1
         print('  ROZBIEZNOSC: cave 0x%X..0x%X nie jest zerami (%d niezero)' % (tlo, thi, nz))
@@ -909,6 +1004,30 @@ def verify(pe, img, entries):
         if not ok:
             fails.append('%s @0x%X: disasm %d != %d B' % (desc, BASE + rva, consumed, len(blob)))
 
+    print('--- D-v: Wozek Reczny (typ 1) i Zaprzeg (typ 2) w edytorze ---')
+    expect(0x42CE21, 'nop', '', 'D-v: FUN_0042CE1A typ 1 przepuszczony do lookup')
+    expect(0x42CE2B, 'nop', '', 'D-v: FUN_0042CE1A typ 2 przepuszczony do lookup')
+    expect(0x41F550, 'jmp', hex(BASE + CAVE_DV_FILTER), 'D-v: filtr listy pojazdow -> cave')
+    expect_call(0x42CEAE, CAVE_DV_CHECK, 0, 'D-v: sprawdzenie postawienia typow 1/2 -> cave')
+    expect(BASE + CAVE_DV_FILTER + 10, 'cmp', 'ebx, 1', 'D-v cave: filtr zawiera typ 1')
+    expect(BASE + CAVE_DV_FILTER + 15, 'cmp', 'ebx, 2', 'D-v cave: filtr zawiera typ 2')
+    expect(BASE + CAVE_DV_CHECK, 'mov', 'eax, dword ptr [esp + 8]', 'D-v cave: typ z arg2')
+    expect(BASE + CAVE_DV_CHECK + 4, 'cmp', 'eax, 1', 'D-v cave: sprawdzany typ 1')
+    expect(BASE + CAVE_DV_CHECK + 9, 'cmp', 'eax, 2', 'D-v cave: sprawdzany typ 2')
+    expect_call(BASE + CAVE_DV_CHECK + 18, 0x4537C9 - BASE, 0, 'D-v cave: tile -> komorka')
+    expect_call(BASE + CAVE_DV_CHECK + 26, 0x45AE55 - BASE, 0, 'D-v cave: komorka -> teren')
+    expect(BASE + CAVE_DV_CHECK + 34, 'sete', 'al', 'D-v cave: teren == 1')
+    expect(BASE + CAVE_DV_CHECK + 40, 'ret', '8', 'D-v cave: ret 8')
+    expect(BASE + CAVE_DV_CHECK + 43, 'jmp', hex(0x42CED2), 'D-v cave: inne typy -> oryginal')
+    for rva, blob, desc in build_dv_caves()[1]:
+        c_ins = list(md.disasm(bytes(out[rva:rva + len(blob)]), BASE + rva))
+        consumed = sum(i.size for i in c_ins)
+        ok = (consumed == len(blob))
+        print('  0x%07X  cave %-40s %-4s (%d/%d B, %d ins)' % (
+            BASE + rva, desc, 'OK' if ok else 'BLAD', consumed, len(blob), len(c_ins)))
+        if not ok:
+            fails.append('%s @0x%X: disasm %d != %d B' % (desc, BASE + rva, consumed, len(blob)))
+
     print('--- wrappery dobr ---')
     expect(0x457664, 'cmp', 'ecx, 0x7f', 'wrapper guard 1')
     expect(0x4576F7, 'cmp', 'ecx, 0x7f', 'wrapper guard 2')
@@ -1063,7 +1182,7 @@ def write_table(entries):
 def main():
     pe, img = load_image()
     entries = build_entries(pe, img)
-    print('=== wpisy Etap D (D-f/D-a/D-c/D-d/Lsc/D-e): %d ===' % len(entries))
+    print('=== wpisy Etap D (D-f/D-a/D-c/D-d/Lsc/D-e/D-v): %d ===' % len(entries))
     if '--verify' in sys.argv:
         return verify(pe, img, entries)
     bad = check_raw(pe, img, entries)
